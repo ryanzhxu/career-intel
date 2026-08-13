@@ -1,7 +1,19 @@
-// Seed script placeholder — no seed data yet. A later task populates
-// reference data (Plan/Price rows, GateRule rows, Source rows, etc.).
+import { PrismaClient } from '@prisma/client';
+import { seedPlans } from './seed-plans';
+
+const prisma = new PrismaClient();
+
 async function main() {
-  console.log('No seed data defined yet.');
+  console.log('Seeding plans and prices...');
+  await seedPlans(prisma);
+  console.log('Plans and prices seeded successfully.');
 }
 
-main();
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
