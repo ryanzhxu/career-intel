@@ -1,0 +1,757 @@
+// Career Intelligence Platform — Prisma schema
+// FROZEN FILE — see CONTRACT-CHANGES.md. Later tasks may not edit this file.
+//
+// Provider: sqlite for local dev. To swap to Postgres for production:
+//   datasource db {
+//     provider = "postgresql"
+//   }
+//   and set DATABASE_URL to a postgres:// connection string in prisma.config.ts's
+//   env source (.env). No model syntax below depends on sqlite specifically,
+//   except Json fields which sqlite stores as TEXT — Postgres has a native
+//   Json type and Prisma maps `Json` to it automatically, so no schema changes
+//   are required beyond the provider line.
+//
+// Prisma 7 note: connection URLs are no longer set via `url = env(...)` inside
+// the datasource block (that is a validation error in Prisma 7). The URL is
+// supplied by prisma.config.ts, which reads process.env.DATABASE_URL. See
+// prisma.config.ts and .env.example.
+//
+// Convention for the whole schema:
+//   - Every user-scoped model carries tenantId String + an index on (tenantId).
+//   - @@index([tenantId, id]) is added where the model has both.
+//   - Enum-like fields are plain String columns (SQLite has no native enum type).
+//     The allowed values are documented in a comment above each field, and the
+//     TS union + const array in src/lib/types.ts is the single source of truth
+//     for validation — Zod schemas in src/lib/contracts/ build z.enum() from
+//     those arrays.
+//   - id String @id @default(cuid()); createdAt DateTime @default(now());
+//     updatedAt DateTime @updatedAt on every model.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// =============================================================
+// TENANT AND IDENTITY
+// =============================================================
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users                   User[]
+  consentGrants           ConsentGrant[]
+  auditEvents             AuditEvent[]
+  profiles                Profile[]
+  evidenceItems           EvidenceItem[]
+  eligibilityDeclarations EligibilityDeclaration[]
+  opportunityAssessments  OpportunityAssessment[]
+  savedSearches           SavedSearch[]
+  searchRuns              SearchRun[]
+  trackedOpportunities    TrackedOpportunity[]
+  documents               Document[]
+  subscription            Subscription?
+  usageCounters           UsageCounter[]
+  exportRequests          ExportRequest[]
+  deleteRequests          DeleteRequest[]
+
+  @@index([id])
+}
+
+// NextAuth/Prisma adapter model, extended with tenantId.
+model User {
+  id            String    @id @default(cuid())
+  tenantId      String
+  email         String    @unique
+  name          String?
+  locale        String?
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  accounts Account[]
+  sessions Session[]
+
+  consentGrants           ConsentGrant[]
+  auditEvents             AuditEvent[]
+  profile                 Profile?
+  evidenceItems           EvidenceItem[]
+  eligibilityDeclarations EligibilityDeclaration[]
+  opportunityAssessments  OpportunityAssessment[]
+  savedSearches           SavedSearch[]
+  trackedOpportunities    TrackedOpportunity[]
+  documents               Document[]
+  exportRequests          ExportRequest[]
+  deleteRequests          DeleteRequest[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+}
+
+// Standard NextAuth/Prisma adapter model — do not add tenantId, scoped via User.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+// Standard NextAuth/Prisma adapter model — do not add tenantId, scoped via User.
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Standard NextAuth/Prisma adapter model — global, not tenant-scoped.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([identifier, token])
+}
+
+model ConsentGrant {
+  id              String    @id @default(cuid())
+  tenantId        String
+  userId          String
+  // scope: store_profile | run_searches | store_tracker | generate_documents | email_updates
+  scope           String
+  grantedAt       DateTime
+  revokedAt       DateTime?
+  sourceOfRequest String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String?
+  action    String
+  target    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+// =============================================================
+// USER INPUTS
+// =============================================================
+
+model Profile {
+  id                 String  @id @default(cuid())
+  tenantId           String
+  userId             String  @unique
+  headline           String?
+  yearsExperience    Int?
+  currentLocation    String?
+  currencyPreference String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+}
+
+model EvidenceItem {
+  id             String    @id @default(cuid())
+  tenantId       String
+  userId         String
+  // kind: employment | education | credential | achievement | skill
+  kind           String
+  text           String
+  startDate      DateTime?
+  endDate        DateTime?
+  verifiedByUser Boolean   @default(false)
+  sourceNote     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  eligibilityDeclarations EligibilityDeclaration[]
+  documentClaims          DocumentClaim[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+model EligibilityDeclaration {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String
+  // type: workAuth | license | language | salaryFloor | employmentType | seniority | locationLimit
+  type           String
+  value          String
+  evidenceItemId String?
+  declaredAt     DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  user         User          @relation(fields: [userId], references: [id])
+  evidenceItem EvidenceItem? @relation(fields: [evidenceItemId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+// =============================================================
+// SOURCES AND LISTINGS
+// =============================================================
+
+model Source {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  displayName String
+  // authBasis: public-api | api-key | partner-agreement
+  authBasis   String
+  baseUrl     String?
+  enabled     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sourceQueries      SourceQuery[]
+  rawListings        RawListing[]
+  canonicalListings  JobListing[]        @relation("CanonicalSource")
+  listingSourceLinks ListingSourceLink[]
+
+  @@index([id])
+}
+
+model SourceQuery {
+  id            String   @id @default(cuid())
+  searchRunId   String
+  sourceId      String
+  queryText     String
+  params        Json?
+  issuedAt      DateTime
+  itemsReturned Int
+  rateLimited   Boolean
+  truncated     Boolean
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  searchRun   SearchRun    @relation(fields: [searchRunId], references: [id])
+  source      Source       @relation(fields: [sourceId], references: [id])
+  rawListings RawListing[]
+
+  @@index([searchRunId])
+  @@index([sourceId])
+}
+
+model RawListing {
+  id            String   @id @default(cuid())
+  sourceId      String
+  sourceQueryId String
+  externalId    String
+  payload       Json
+  fetchedAt     DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  source      Source      @relation(fields: [sourceId], references: [id])
+  sourceQuery SourceQuery @relation(fields: [sourceQueryId], references: [id])
+
+  @@unique([sourceId, externalId])
+  @@index([sourceQueryId])
+}
+
+model JobListing {
+  id                String    @id @default(cuid())
+  dedupeKey         String    @unique
+  canonicalSourceId String
+  title             String
+  companyName       String
+  locationText      String?
+  countryCode       String?
+  employmentType    String?
+  seniority         String?
+  descriptionText   String?
+  postedAt          DateTime?
+  lastSeenAt        DateTime
+  closedAt          DateTime?
+  applyUrl          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  canonicalSource        Source                  @relation("CanonicalSource", fields: [canonicalSourceId], references: [id])
+  listingSourceLinks     ListingSourceLink[]
+  compensationRecords    CompensationRecord[]
+  opportunityAssessments OpportunityAssessment[]
+  trackedOpportunities   TrackedOpportunity[]
+
+  @@index([id])
+  @@index([canonicalSourceId])
+}
+
+model ListingSourceLink {
+  id           String   @id @default(cuid())
+  jobListingId String
+  sourceId     String
+  externalId   String
+  url          String
+  firstSeenAt  DateTime
+  lastSeenAt   DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  jobListing JobListing @relation(fields: [jobListingId], references: [id])
+  source     Source     @relation(fields: [sourceId], references: [id])
+
+  @@unique([sourceId, externalId])
+  @@index([jobListingId])
+}
+
+// =============================================================
+// DECISION LAYER
+// =============================================================
+
+model CompensationRecord {
+  id            String   @id @default(cuid())
+  jobListingId  String
+  minAmount     Float?
+  maxAmount     Float?
+  currency      String?
+  // period: hour | day | month | year
+  period        String?
+  // basis: posted | recruiter | market-estimate | not-disclosed
+  basis         String
+  grossOrNet    String?
+  includesBonus Boolean  @default(false)
+  observedAt    DateTime
+  sourceUrl     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  jobListing JobListing @relation(fields: [jobListingId], references: [id])
+
+  @@index([jobListingId])
+}
+
+model GateRule {
+  id           String @id @default(cuid())
+  key          String @unique
+  label        String
+  appliesTo    String
+  evaluatorKey String
+  description  String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  gateEvaluations GateEvaluation[]
+
+  @@index([id])
+}
+
+model GateEvaluation {
+  id           String @id @default(cuid())
+  assessmentId String
+  gateRuleKey  String
+  // result: pass | fail | unknown
+  result       String
+  reason       String
+  evidenceRefs Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assessment OpportunityAssessment @relation(fields: [assessmentId], references: [id])
+  gateRule   GateRule              @relation(fields: [gateRuleKey], references: [key])
+
+  @@index([assessmentId])
+  @@index([gateRuleKey])
+}
+
+model Corridor {
+  id                 String   @id @default(cuid())
+  originCountry      String
+  destinationCountry String
+  // status: covered | not-covered | stale
+  status             String
+  lastReviewedAt     DateTime
+  reviewerName       String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  routes CorridorRoute[]
+
+  @@unique([originCountry, destinationCountry])
+  @@index([id])
+}
+
+model CorridorRoute {
+  id                String    @id @default(cuid())
+  corridorId        String
+  routeName         String
+  summary           String
+  requirementsText  String
+  sourceUrl         String
+  sourcePublishedAt DateTime
+  effectiveFrom     DateTime
+  effectiveTo       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  corridor Corridor @relation(fields: [corridorId], references: [id])
+
+  @@index([corridorId])
+}
+
+model OpportunityAssessment {
+  id                String   @id @default(cuid())
+  tenantId          String
+  userId            String
+  jobListingId      String
+  searchRunId       String
+  // overallGateStatus: eligible | blocked | needs-review
+  overallGateStatus String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+  jobListing JobListing @relation(fields: [jobListingId], references: [id])
+  searchRun  SearchRun  @relation(fields: [searchRunId], references: [id])
+
+  gateEvaluations GateEvaluation[]
+  factorScores    FactorScore[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+  @@index([jobListingId])
+  @@index([searchRunId])
+}
+
+model FactorScore {
+  id           String  @id @default(cuid())
+  assessmentId String
+  dimension    String
+  value        Float
+  // confidence: high | medium | low
+  confidence   String
+  // basis: declared | parsed | inferred | absent
+  basis        String
+  explanation  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assessment OpportunityAssessment @relation(fields: [assessmentId], references: [id])
+
+  @@index([assessmentId])
+}
+
+// =============================================================
+// RUNS AND COVERAGE
+// =============================================================
+
+model SavedSearch {
+  id             String  @id @default(cuid())
+  tenantId       String
+  userId         String
+  name           String
+  // mode: local | relocation | dual
+  mode           String
+  criteria       Json
+  // refreshCadence: weekly | daily | twice-daily
+  refreshCadence String
+  active         Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  user       User        @relation(fields: [userId], references: [id])
+  searchRuns SearchRun[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+model SearchRun {
+  id                String    @id @default(cuid())
+  tenantId          String
+  savedSearchId     String
+  startedAt         DateTime
+  finishedAt        DateTime?
+  status            String
+  listingsRetrieved Int       @default(0)
+  listingsNew       Int       @default(0)
+  saturationReached Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant                 Tenant                  @relation(fields: [tenantId], references: [id])
+  savedSearch            SavedSearch             @relation(fields: [savedSearchId], references: [id])
+  sourceQueries          SourceQuery[]
+  coverageLog            CoverageLog?
+  opportunityAssessments OpportunityAssessment[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([savedSearchId])
+}
+
+model CoverageLog {
+  id                String @id @default(cuid())
+  searchRunId       String @unique
+  sourcesSearched   Json
+  authBasisSummary  String
+  queriesIssued     Int
+  listingsRetrieved Int
+  blindSpots        Json
+  disclaimerVersion String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  searchRun SearchRun @relation(fields: [searchRunId], references: [id])
+}
+
+// =============================================================
+// TRACKER AND DOCUMENTS
+// =============================================================
+
+model TrackedOpportunity {
+  id              String    @id @default(cuid())
+  tenantId        String
+  userId          String
+  jobListingId    String
+  status          String    @default("Discovered")
+  userNotes       String?
+  followUpDate    DateTime?
+  updatedByUserAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+  jobListing JobListing @relation(fields: [jobListingId], references: [id])
+
+  @@unique([userId, jobListingId])
+  @@index([tenantId])
+  @@index([tenantId, id])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String
+  kind        String
+  title       String
+  body        String
+  generatedAt DateTime
+  staleFlag   Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  claims DocumentClaim[]
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+model DocumentClaim {
+  id             String @id @default(cuid())
+  documentId     String
+  claimText      String
+  evidenceItemId String
+  // transformation: verbatim | reordered | rephrased
+  transformation String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  document     Document     @relation(fields: [documentId], references: [id])
+  evidenceItem EvidenceItem @relation(fields: [evidenceItemId], references: [id])
+
+  @@index([documentId])
+  @@index([evidenceItemId])
+}
+
+// =============================================================
+// COMMERCE
+// =============================================================
+
+model Plan {
+  id          String @id @default(cuid())
+  // key: free | focus | relocate
+  key         String @unique
+  displayName String
+  features    Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prices Price[]
+
+  @@index([id])
+}
+
+model Price {
+  id            String  @id @default(cuid())
+  planId        String
+  // term: week | month | six_month | year | one_time
+  term          String
+  amountCents   Int
+  currency      String  @default("usd")
+  stripePriceId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([planId])
+}
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  tenantId             String    @unique
+  planKey              String
+  term                 String
+  status               String
+  currentPeriodEnd     DateTime?
+  pausedUntil          DateTime?
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+model UsageCounter {
+  id          String   @id @default(cuid())
+  tenantId    String
+  metric      String
+  periodStart DateTime
+  value       Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, metric, periodStart])
+  @@index([tenantId])
+  @@index([tenantId, id])
+}
+
+model ExportRequest {
+  id          String    @id @default(cuid())
+  tenantId    String
+  userId      String
+  requestedAt DateTime
+  completedAt DateTime?
+  fileUrl     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
+
+model DeleteRequest {
+  id          String    @id @default(cuid())
+  tenantId    String
+  userId      String
+  requestedAt DateTime
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, id])
+  @@index([userId])
+}
