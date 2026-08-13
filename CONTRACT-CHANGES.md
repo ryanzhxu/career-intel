@@ -17,3 +17,4 @@ files) reviews this table and applies changes centrally.
 
 | Task | File | Change needed | Why |
 | ---- | ---- | -------------- | --- |
+| T-03 | src/lib/db.ts | Prisma 7 needs a runtime driver adapter | PrismaClient threw "A driver adapter is required to connect to your database" on every query. The CLI reads prisma.config.ts but the client does not. APPLIED centrally: added @prisma/adapter-better-sqlite3 + better-sqlite3 and wired PrismaBetterSqlite3 in db.ts. Note the export is `PrismaBetterSqlite3` (lowercase q-l-i-t-e), not `PrismaBetterSQLite3`. |
