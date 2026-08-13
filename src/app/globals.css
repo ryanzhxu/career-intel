@@ -46,6 +46,27 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Design system tokens exposed as Tailwind utilities.
+     Source: ui-ux-pro-max skill, --domain style, styles.csv rows
+     "Data-Dense Dashboard", "Comparative Analysis Dashboard", "Predictive Analytics".
+     See design-system/MASTER.md for the verbatim search output. */
+  --color-positive: var(--positive-color);
+  --color-negative: var(--negative-color);
+  --color-neutral: var(--neutral-color);
+  --color-anomaly: var(--anomaly-color);
+  --color-prediction: var(--prediction-color);
+  --color-ai-accent: var(--ai-accent);
+  --text-small: var(--font-size-small);
+  --opacity-confidence: var(--confidence-opacity);
+  --spacing-grid-gap: var(--grid-gap);
+  --spacing-card-padding: var(--card-padding);
+  --spacing-table-row-height: var(--table-row-height);
+  --spacing-sidebar-width: var(--sidebar-width);
+  --spacing-header-height: var(--header-height);
+  --spacing-comparison-gap: var(--comparison-gap);
+  --spacing-arrow-size: var(--arrow-size);
+  --spacing-scenario-toggle-width: var(--scenario-toggle-width);
 }
 
 :root {
@@ -81,6 +102,41 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* ============================================================
+     Design System Tokens - Career Intelligence Platform (T-05)
+     Source: ui-ux-pro-max skill, `search.py ... --domain style --full`
+     Every value below is copied verbatim from the "Design System
+     Variables" line of the named styles.csv row. None invented.
+     Full raw output: design-system/raw/*.txt
+     ============================================================ */
+
+  /* -- Data-Dense Dashboard: governs the job results table -- */
+  --grid-gap: 8px;
+  --card-padding: 12px;
+  --font-size-small: 12px;
+  --table-row-height: 36px;
+  --sidebar-width: 240px;
+  --header-height: 56px;
+
+  /* -- Comparative Analysis Dashboard: governs the LOCAL vs
+     RELOCATION comparison board (two independent lanes) -- */
+  --positive-color: #22C55E;
+  --negative-color: #EF4444;
+  --neutral-color: #6B7280;
+  --comparison-gap: 2rem;
+  --arrow-size: 16px;
+  --badge-padding: 4px 8px;
+
+  /* -- Predictive Analytics: governs confidence / uncertainty
+     display. Color must always be paired with a text label —
+     see design-system/README.md "COLOR-NOT-ONLY RULE" -- */
+  --forecast-dash: 5 5;
+  --confidence-opacity: 0.2;
+  --anomaly-color: #F59E0B;
+  --prediction-color: #8B5CF6;
+  --scenario-toggle-width: 48px;
+  --ai-accent: #6366F1;
 }
 
 .dark {
@@ -115,6 +171,15 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* No dark-mode overrides here: the ui-ux-pro-max skill's style
+     search did not return separate dark-mode values for any of the
+     18 T-05 tokens (--positive-color, --negative-color, etc.), and
+     per T-05 instructions no value may be invented. The gap/width
+     tokens (grid-gap, sidebar-width, header-height, etc.) do not
+     need theme variants. If a downstream agent finds a color token
+     fails contrast in dark mode, log it in CONTRACT-CHANGES.md
+     rather than inventing a value here. */
 }
 
 @layer base {

@@ -1,0 +1,40 @@
+## UI Pro Max Search Results
+**Domain:** style | **Query:** comparative analysis side-by-side period-over-period regional comparison benchmarks
+**Source:** styles.csv | **Found:** 2 results
+
+### Result 1
+- **Style Category:** Comparative Analysis Dashboard
+- **Type:** BI/Analytics
+- **Keywords:** Side-by-side comparisons, period-over-period metrics, A/B test results, regional comparisons, performance benchmarks
+- **Primary Colors:** Comparison colors: primary (blue), comparison (orange/purple), delta indicator (green/red)
+- **Effects & Animation:** Comparison bar animations (grow to value), delta indicator animations (direction arrows), highlight on compare
+- **Best For:** Period-over-period reporting, A/B test dashboards, market comparison, competitive analysis, regional performance
+- **Light Mode ✓:** ✓ Full
+- **Dark Mode ✓:** ✓ Full
+- **Performance:** ⚡ Excellent
+- **Accessibility:** ✓ WCAG AA
+- **Framework Compatibility:** Recharts 9/10, Chart.js 9/10, D3.js 10/10
+- **Complexity:** Medium
+- **AI Prompt Keywords:** Design a comparison dashboard. Use: side-by-side metrics, period selectors (vs last month), delta indicators (+/-), benchmark lines, A/B comparison tables, winning/losing highlights, percentage change badges.
+- **CSS/Technical Keywords:** display: flex for side-by-side, gap for comparison spacing, color coding (green up, red down), arrow indicators, diff highlighting, comparison table zebra striping
+- **Implementation Checklist:** ☐ Period selector works, ☐ Deltas calculated, ☐ Colors meaningful, ☐ Benchmarks shown, ☐ Mobile stacks properly, ☐ Export comparison
+- **Design System Variables:** --positive-color: #22C55E, --negative-color: #EF4444, --neutral-color: #6B7280, --comparison-gap: 2rem, --arrow-size: 16px, --badge-padding: 4px 8px
+
+### Result 2
+- **Style Category:** Financial Dashboard
+- **Type:** BI/Analytics
+- **Keywords:** Revenue metrics, profit/loss visualization, budget tracking, financial ratios, portfolio performance, cash flow, audit trail
+- **Primary Colors:** Financial colors: profit (green #22C55E), loss (red #EF4444), neutral (grey), trust (dark blue #003366)
+- **Effects & Animation:** Number animations (count-up), trend direction indicators, percentage change animations, profit/loss color transitions
+- **Best For:** Financial reporting, accounting dashboards, portfolio tracking, budget monitoring, banking analytics
+- **Light Mode ✓:** ✓ Full
+- **Dark Mode ✓:** ✓ Full
+- **Performance:** ⚡ Excellent
+- **Accessibility:** ✓ WCAG AAA
+- **Framework Compatibility:** Recharts 9/10, Chart.js 9/10, D3.js 10/10
+- **Complexity:** Medium
+- **AI Prompt Keywords:** Design a financial dashboard. Use: revenue/expense charts, profit margins, budget vs actual, cash flow waterfall, financial ratios, audit trail table, currency formatting, period comparisons.
+- **CSS/Technical Keywords:** number formatting (Intl.NumberFormat), waterfall chart (positive/negative bars), variance coloring, table with totals row, sparkline for trends, sticky column headers
+- **Implementation Checklist:** ☐ Currency formatted, ☐ Decimals consistent, ☐ P&L clear, ☐ Budget variance shown, ☐ Audit trail complete, ☐ Export to Excel
+- **Design System Variables:** --currency-symbol: $, --decimal-places: 2, --profit-color: #22C55E, --loss-color: #EF4444, --variance-threshold: 10%, --table-header-bg: #F3F4F6
+
