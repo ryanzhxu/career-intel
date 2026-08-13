@@ -326,6 +326,107 @@ describe('Data Deletion', () => {
       },
     });
 
+    // Create OpportunityAssessment with related models (GateEvaluation, FactorScore)
+    const jobListing = await db.jobListing.create({
+      data: {
+        dedupeKey: `assess-key-${Date.now()}`,
+        canonicalSourceId: (
+          await db.source.create({
+            data: {
+              key: `assess-source-${Date.now()}`,
+              displayName: 'Assess Source',
+              authBasis: 'public-api',
+            },
+          })
+        ).id,
+        title: 'Assessment Job',
+        companyName: 'Assessment Company',
+        lastSeenAt: new Date(),
+      },
+    });
+
+    const assessment = await db.opportunityAssessment.create({
+      data: {
+        tenantId: testTenantId,
+        userId: testUserId,
+        jobListingId: jobListing.id,
+        searchRunId: searchRun.id,
+        overallGateStatus: 'eligible',
+      },
+    });
+
+    await db.factorScore.create({
+      data: {
+        assessmentId: assessment.id,
+        dimension: 'experience',
+        value: 0.85,
+        confidence: 'high',
+        basis: 'declared',
+      },
+    });
+
+    const gateRule = await db.gateRule.create({
+      data: {
+        key: `gate-${Date.now()}`,
+        label: 'Test Gate',
+        appliesTo: 'opportunity',
+        evaluatorKey: 'test',
+        description: 'Test gate rule',
+      },
+    });
+
+    await db.gateEvaluation.create({
+      data: {
+        assessmentId: assessment.id,
+        gateRuleKey: gateRule.key,
+        result: 'pass',
+        reason: 'Test pass',
+      },
+    });
+
+    // Create SourceQuery and CoverageLog for SearchRun
+    const source = await db.source.create({
+      data: {
+        key: `query-source-${Date.now()}`,
+        displayName: 'Query Source',
+        authBasis: 'api-key',
+      },
+    });
+
+    await db.sourceQuery.create({
+      data: {
+        searchRunId: searchRun.id,
+        sourceId: source.id,
+        queryText: 'test query',
+        issuedAt: new Date(),
+        itemsReturned: 10,
+        rateLimited: false,
+        truncated: false,
+      },
+    });
+
+    await db.coverageLog.create({
+      data: {
+        searchRunId: searchRun.id,
+        sourcesSearched: [],
+        authBasisSummary: 'public-api',
+        queriesIssued: 1,
+        listingsRetrieved: 10,
+        blindSpots: [],
+        disclaimerVersion: '1.0',
+      },
+    });
+
+    // Create DocumentClaim (related to Document)
+    await db.documentClaim.create({
+      data: {
+        documentId: document.id,
+        claimText: 'Test claim',
+        evidenceItemId: evidence.id,
+        transformation: 'verbatim',
+      },
+    });
+
     // Verify data exists
     expect(
       await db.profile.findUnique({
@@ -412,6 +513,53 @@ describe('Data Deletion', () => {
     expect(
       await db.opportunityAssessment.count({
         where: { tenantId: testTenantId, userId: testUserId },
+      })
+    ).toBe(0);
+
+    // Verify related models for deleted primary models are also deleted
+    expect(
+      await db.factorScore.count({
+        where: {
+          assessment: { tenantId: testTenantId, userId: testUserId },
+        },
+      })
+    ).toBe(0);
+
+    expect(
+      await db.gateEvaluation.count({
+        where: {
+          assessment: { tenantId: testTenantId, userId: testUserId },
+        },
+      })
+    ).toBe(0);
+
+    expect(
+      await db.sourceQuery.count({
+        where: {
+          searchRun: {
+            tenantId: testTenantId,
+            savedSearch: { userId: testUserId },
+          },
+        },
+      })
+    ).toBe(0);
+
+    expect(
+      await db.coverageLog.count({
+        where: {
+          searchRun: {
+            tenantId: testTenantId,
+            savedSearch: { userId: testUserId },
+          },
+        },
+      })
+    ).toBe(0);
+
+    expect(
+      await db.documentClaim.count({
+        where: {
+          document: { tenantId: testTenantId, userId: testUserId },
+        },
       })
     ).toBe(0);
 

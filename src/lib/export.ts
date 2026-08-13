@@ -196,7 +196,7 @@ export async function exportUserData(tenantId: string, userId: string) {
       documents,
       documentClaims,
       auditEvents,
-      exportRequests,
+      exportRequests: [...exportRequests, exportRequest],
       deleteRequests,
       usageCounters,
       subscription,
