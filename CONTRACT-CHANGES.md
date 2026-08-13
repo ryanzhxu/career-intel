@@ -17,3 +17,4 @@ files) reviews this table and applies changes centrally.
 
 | Task | File | Change needed | Why |
 | ---- | ---- | -------------- | --- |
+| T-03 | Dependencies | Install `@prisma/adapter-sqlite` | Prisma 7 requires a driver adapter for SQLite. The PrismaClient in src/lib/db.ts needs an adapter to connect to the file:///dev.db database. This is required for tests and production builds to work. |
