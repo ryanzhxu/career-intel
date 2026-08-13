@@ -1,0 +1,119 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/anthropic/jobs/5101378008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 4418623008,
+      "location": {
+        "name": "Sydney, Australia"
+      },
+      "metadata": [
+        {
+          "id": 4036944008,
+          "name": "Location Type",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5101378008,
+      "updated_at": "2026-08-03T18:25:22-04:00",
+      "requisition_id": "260322",
+      "title": "Account Executive, Public Sector",
+      "company_name": "Anthropic",
+      "first_published": "2026-04-07T16:10:24-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "<div>Account Executive job description</div>",
+      "departments": [
+        {
+          "id": 4002062008,
+          "name": "Sales",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 4053894008,
+          "name": "Sydney, Australia",
+          "location": "Sydney, New South Wales, Australia",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/anthropic/jobs/4461450008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 4147866008,
+      "location": {
+        "name": "New York City, NY; San Francisco, CA | New York City, NY"
+      },
+      "metadata": [
+        {
+          "id": 4036944008,
+          "name": "Location Type",
+          "value": "On-Site",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 4461450008,
+      "updated_at": "2026-08-07T19:51:08-04:00",
+      "requisition_id": "3356",
+      "title": "Account Executive, Startups",
+      "company_name": "Anthropic",
+      "first_published": "2024-12-20T13:53:38-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "<div>Startups Account Executive job description</div>",
+      "departments": [
+        {
+          "id": 4002062008,
+          "name": "Sales",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 4001219008,
+          "name": "New York City, NY",
+          "location": "New York, New York, United States",
+          "child_ids": [],
+          "parent_id": null
+        },
+        {
+          "id": 4001218008,
+          "name": "San Francisco, CA",
+          "location": "San Francisco, California, United States",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    }
+  ]
+}
