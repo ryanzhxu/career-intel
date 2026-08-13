@@ -1,214 +1,124 @@
-# Design System Master File
+# Design System Master File — Career Intelligence Platform (T-05)
 
 > **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
-> If that file exists, its rules **override** this Master file.
-> If not, strictly follow the rules below.
+> If that file exists, its rules **override** this Master file. No such file
+> currently exists — every downstream agent follows this Master file.
 
 ---
 
-**Project:** Career Intelligence Platform
-**Generated:** 2026-08-12 22:06:58
-**Category:** Analytics Dashboard
-**Design Dials:** Density 9/10 (Dense / Dashboard)
+## How this file was produced
 
----
+This is a **redo** of T-05. The first attempt ran the `ui-ux-pro-max` search
+script without `--domain style`, which made it auto-detect the "product"
+domain and search `products.csv` instead of `styles.csv`. It found only one
+generic "Data-Dense Dashboard" style — and even that one used the wrong
+source table, so its colors and tokens did not match the real styles.csv row
+of the same name. It missed the two styles the comparison board and the
+confidence display actually need.
 
-## Global Rules
+This file was regenerated with the correct command:
 
-### Color Palette
-
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#1E40AF` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#3B82F6` | `--color-secondary` |
-| Accent/CTA | `#D97706` | `--color-accent` |
-| Background | `#F8FAFC` | `--color-background` |
-| Foreground | `#1E3A8A` | `--color-foreground` |
-| Muted | `#E9EEF6` | `--color-muted` |
-| Border | `#DBEAFE` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| Ring | `#1E40AF` | `--color-ring` |
-
-**Color Notes:** Blue data + amber highlights [Accent adjusted from #F59E0B for WCAG 3:1]
-
-### Typography
-
-- **Heading Font:** Fira Code
-- **Body Font:** Fira Sans
-- **Mood:** dashboard, data, analytics, code, technical, precise
-- **Google Fonts:** [Fira Code + Fira Sans](https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap)
-
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+```
+python3 ~/.agents/skills/ui-ux-pro-max/scripts/search.py "<query>" --domain style --full -n 2
 ```
 
-### Spacing Variables
-
-*Density: 9/10 — Dense / Dashboard*
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `2px` / `0.125rem` | Tight gaps |
-| `--space-sm` | `4px` / `0.25rem` | Icon gaps, inline spacing |
-| `--space-md` | `8px` / `0.5rem` | Standard padding |
-| `--space-lg` | `12px` / `0.75rem` | Section padding |
-| `--space-xl` | `16px` / `1rem` | Large gaps |
-| `--space-2xl` | `24px` / `1.5rem` | Section margins |
-| `--space-3xl` | `32px` / `2rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
+Full raw output for all three searches is saved verbatim in
+`design-system/raw/01-data-dense.txt`, `02-comparative.txt`, `03-predictive.txt`.
+Nothing below was edited by hand except formatting into a table; every value
+is copied from those files.
 
 ---
 
-## Component Specs
+## The three style rows
 
-### Buttons
+This project's surfaces need three different `styles.csv` rows, not one.
+Each governs a specific, named surface:
 
-```css
-/* Primary Button */
-.btn-primary {
-  background: #D97706;
-  color: white;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #1E40AF;
-  border: 2px solid #1E40AF;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
-
-### Cards
-
-```css
-.card {
-  background: #F8FAFC;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
-}
-```
-
-### Inputs
-
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
-
-.input:focus {
-  border-color: #1E40AF;
-  outline: none;
-  box-shadow: 0 0 0 3px #1E40AF20;
-}
-```
-
-### Modals
-
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
+| Style row | Governs | Query used |
+|---|---|---|
+| **Data-Dense Dashboard** | The job results table (data-dense, many rows, compact) | `data dense dashboard information density compact table rows` |
+| **Comparative Analysis Dashboard** | The LOCAL vs RELOCATION comparison board (two independent lanes, side-by-side, never merged) | `comparative analysis side-by-side period-over-period regional comparison benchmarks` |
+| **Predictive Analytics** | The confidence / uncertainty display (forecast lines, confidence bands, anomalies) | `forecast confidence intervals trend projection uncertainty anomaly` |
 
 ---
 
-## Style Guidelines
+### 1. Data-Dense Dashboard (`styles.csv`, top match, Result 1)
 
-**Style:** Data-Dense Dashboard
+- **Type:** BI/Analytics
+- **Keywords:** Multiple charts/widgets, data tables, KPI cards, minimal padding, grid layout, space-efficient, maximum data visibility
+- **Best For:** Business intelligence dashboards, financial analytics, enterprise reporting, operational dashboards, data warehousing
+- **Primary Colors (from the style row, informational only — not used as our token values):** Neutral primary (light grey/white #F5F5F5), data colors (blue/green/red), dark text #333333
 
-**Keywords:** Multiple charts/widgets, data tables, KPI cards, minimal padding, grid layout, space-efficient, maximum data visibility
+**Design System Variables (verbatim from the skill):**
+```
+--grid-gap: 8px, --card-padding: 12px, --font-size-small: 12px, --table-row-height: 36px, --sidebar-width: 240px, --header-height: 56px
+```
 
-**Best For:** Business intelligence dashboards, financial analytics, enterprise reporting, operational dashboards, data warehousing
-
-**Key Effects:** Hover tooltips, chart zoom on click, row highlighting on hover, smooth filter animations, data loading spinners
-
-### Page Pattern
-
-**Pattern Name:** Real-Time / Operations Landing
-
-- **Conversion Strategy:** For ops/security/iot products. Demo or sandbox link. Trust signals.
-- **CTA Placement:** Primary CTA in nav + After metrics
-- **Section Order:** 1. Hero (product + live preview or status), 2. Key metrics/indicators, 3. How it works, 4. CTA (Start trial / Contact)
+These six became `--grid-gap`, `--card-padding`, `--font-size-small`,
+`--table-row-height`, `--sidebar-width`, `--header-height` in
+`src/app/globals.css` `:root`, unchanged.
 
 ---
 
-## Anti-Patterns (Do NOT Use)
+### 2. Comparative Analysis Dashboard (`styles.csv`, top match, Result 1)
 
-- ❌ Ornate design
-- ❌ No filtering
+- **Type:** BI/Analytics
+- **Keywords:** Side-by-side comparisons, period-over-period metrics, A/B test results, regional comparisons, performance benchmarks
+- **Best For:** Period-over-period reporting, A/B test dashboards, market comparison, competitive analysis, regional performance
+- **AI Prompt Keywords:** Design a comparison dashboard. Use: side-by-side metrics, period selectors (vs last month), delta indicators (+/-), benchmark lines, A/B comparison tables, winning/losing highlights, percentage change badges.
 
-### Additional Forbidden Patterns
+**Design System Variables (verbatim from the skill):**
+```
+--positive-color: #22C55E, --negative-color: #EF4444, --neutral-color: #6B7280, --comparison-gap: 2rem, --arrow-size: 16px, --badge-padding: 4px 8px
+```
 
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
+These six became `--positive-color`, `--negative-color`, `--neutral-color`,
+`--comparison-gap`, `--arrow-size`, `--badge-padding` in
+`src/app/globals.css` `:root`, unchanged. `--comparison-gap` is the intended
+gutter between the LOCAL lane and the RELOCATION lane — the two lanes must
+render as separate flex/grid children with this gap, never merged into one
+list.
 
 ---
 
-## Pre-Delivery Checklist
+### 3. Predictive Analytics (`styles.csv`, top match, Result 1)
 
-Before delivering any UI code, verify:
+- **Type:** BI/Analytics
+- **Keywords:** Forecast lines, confidence intervals, trend projections, scenario modeling, AI-driven insights, anomaly detection visualization
+- **Best For:** Forecasting dashboards, anomaly detection systems, trend prediction dashboards, AI-powered analytics, budget planning
+- **AI Prompt Keywords:** Design a predictive analytics dashboard. Use: forecast lines (dashed), confidence intervals (shaded bands), trend projections, anomaly highlights, scenario toggles, AI insight cards, probability indicators.
 
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+**Design System Variables (verbatim from the skill):**
+```
+--forecast-dash: 5 5, --confidence-opacity: 0.2, --anomaly-color: #F59E0B, --prediction-color: #8B5CF6, --scenario-toggle-width: 48px, --ai-accent: #6366F1
+```
+
+These six became `--forecast-dash`, `--confidence-opacity`,
+`--anomaly-color`, `--prediction-color`, `--scenario-toggle-width`,
+`--ai-accent` in `src/app/globals.css` `:root`, unchanged.
+
+---
+
+## What was NOT found / NOT invented
+
+- Neither the Comparative Analysis Dashboard row nor the Predictive
+  Analytics row includes a dark-mode-specific color value in its "Design
+  System Variables" line — only one value per token. No dark-mode override
+  was added for any of the 18 tokens above. If a downstream agent finds a
+  contrast problem in dark mode, log it in `CONTRACT-CHANGES.md`; do not
+  invent a value here.
+- `--badge-padding` (`4px 8px`) and `--forecast-dash` (`5 5`, an SVG
+  `stroke-dasharray` value) are plain CSS custom properties only. They are
+  not exposed as Tailwind `@theme` utilities because they are compound,
+  multi-axis values that don't fit Tailwind's single-value theme
+  namespaces (`--spacing-*`, `--color-*`, etc.). Use them directly, e.g.
+  `style={{ padding: 'var(--badge-padding)' }}` or
+  `strokeDasharray="var(--forecast-dash)"`.
+- The old `--space-*`, `--shadow-*`, and `--ds-color-*` tokens from the
+  first (failed) attempt have been removed from `globals.css`. They were
+  generated against the wrong CSV (product domain) and did not correspond
+  to any of the three style rows above. Nothing in `src/` referenced them
+  (verified by grep before removal), so removing them was safe.
 
 ---
 
@@ -216,29 +126,8 @@ Before delivering any UI code, verify:
 
 ### Critical Accessibility Rule: Color-Not-Only (WCAG 2.1 1.4.1)
 
-**Confidence levels, uncertainty indicators, and status states must NEVER be encoded by color alone.**
-
-Every color-coded element must also carry:
-- A text label (e.g., "High confidence", "Low certainty")
-- An icon or symbol (e.g., checkmark, warning symbol)
-- A pattern or texture (for data tables/charts)
-
-This applies to:
-- Confidence scores on job recommendations
-- Status indicators (pending, matched, rejected)
-- Risk levels or uncertainty displays
-- Any visual state that conveys information
-
-Example ❌ WRONG:
-```html
-<div style="background: #22C55E"></div> <!-- Green alone is not enough -->
-```
-
-Example ✓ RIGHT:
-```html
-<div style="background: #22C55E" role="img" aria-label="High confidence">
-  <span class="font-bold">High</span> <Icon name="check-circle" />
-</div>
-```
-
-Later UI agents depend on reading this rule. Do not let color carry meaning alone.
+**Confidence levels, uncertainty indicators, and status states must NEVER
+be encoded by color alone.** See `design-system/README.md` for the full
+rule and examples. This is a product requirement: the app's whole point is
+to show when it does NOT know something, and that honesty must reach
+colorblind and greyscale-rendering readers too.
