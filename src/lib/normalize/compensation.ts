@@ -143,10 +143,16 @@ const CURRENCY_CODE_MAP: Record<string, string> = {
  * - "120k" → 120000
  * - "120.5k" → 120500
  * - "60.000" (European format) → need context to determine if period or decimal
+ * Rejects amounts followed by "+": "10+" is not compensation, it's a qualifier
  */
 function extractAmount(text: string): number | null {
   // Remove whitespace
   text = text.trim();
+
+  // Reject if followed by "+" (e.g., "10+" in "10+ years")
+  if (text.endsWith('+') || text.includes('+')) {
+    return null;
+  }
 
   // Handle "k" or "K" suffix (thousands)
   const kMatch = text.match(/^[\d,\.]+[kK]$/);
@@ -174,27 +180,28 @@ function extractAmount(text: string): number | null {
 /**
  * Detect period from text: hour, day, month, year.
  * Handle variations like "per year", "pa", "annually", "a year", "/year", etc.
+ * Also handles translations: "pro Jahr" (German for "per year"), etc.
  */
 function detectPeriod(text: string): CompensationPeriod | null {
   const lower = text.toLowerCase();
 
-  // Year patterns
-  if (/\b(per year|p\.a|pa|annually|a year|\/year|per annum)\b/.test(lower)) {
+  // Year patterns (including German "pro Jahr", "pro anno")
+  if (/\b(per year|p\.a|pa|annually|a year|\/year|per annum|pro jahr|pro anno)\b/.test(lower)) {
     return 'year';
   }
 
-  // Month patterns
-  if (/\b(per month|monthly|a month|\/month|pcm|pm)\b/.test(lower)) {
+  // Month patterns (including "monatlich" German for monthly)
+  if (/\b(per month|monthly|a month|\/month|pcm|pm|monatlich)\b/.test(lower)) {
     return 'month';
   }
 
-  // Day patterns
-  if (/\b(per day|daily|a day|\/day|pd)\b/.test(lower)) {
+  // Day patterns (including "täglich" German for daily)
+  if (/\b(per day|daily|a day|\/day|pd|täglich)\b/.test(lower)) {
     return 'day';
   }
 
-  // Hour patterns
-  if (/\b(per hour|hourly|an hour|\/hour|ph|\/hr)\b/.test(lower)) {
+  // Hour patterns (including "pro Stunde" German for per hour)
+  if (/\b(per hour|hourly|an hour|\/hour|ph|\/hr|pro stunde)\b/.test(lower)) {
     return 'hour';
   }
 
@@ -269,30 +276,50 @@ export function parseCompensation(
   }
 
   // Try to extract amounts (min-max range or single amount)
-  // Patterns: "120,000 - 150,000", "120k–150k", "120000 to 150000", "$55" (single)
-  const rangePattern = /([^\d]*)([\d,\.]+[kKmM]?)\s*(?:–|-|to)\s*([\d,\.]+[kKmM]?)/i;
+  // First try range patterns without removing currency (so we preserve context)
+  const rangePattern = /([\d,\.]+[kKmM]?)\s*(?:–|-|to)\s*(?:[\$£€¥₹₽₩₪]?\s*)?([\d,\.]+[kKmM]?)/i;
   const rangeMatch = text.match(rangePattern);
 
   let minAmount: number | null = null;
   let maxAmount: number | null = null;
-  let processedText = text;
 
   if (rangeMatch) {
-    const prefix = rangeMatch[1];
-    const min = extractAmount(rangeMatch[2]);
-    const max = extractAmount(rangeMatch[3]);
+    const min = extractAmount(rangeMatch[1]);
+    const max = extractAmount(rangeMatch[2]);
 
     if (min !== null && max !== null) {
       minAmount = Math.min(min, max);
       maxAmount = Math.max(min, max);
-      processedText = prefix + rangeMatch[2] + ' - ' + rangeMatch[3];
     }
   } else {
     // Look for single amount
-    const singlePattern = /[\d,\.]+[kKmM]?/;
-    const singleMatch = text.match(singlePattern);
+    // Try patterns in order of priority:
+    // 1. Currency symbol + amount (most reliable)
+    // 2. Amount followed by period keyword
+    // 3. Amount preceded by compensation keyword
+
+    let singleMatch = null;
+
+    // Priority 1: Currency symbol + amount
+    const currencyPattern = /[\$£€¥₹₽₩₪]\s*([\d,\.]+[kKmM]?)/;
+    singleMatch = text.match(currencyPattern);
+
+    // Priority 2: Amount followed by period keyword
+    if (!singleMatch) {
+      const amountWithPeriodPattern = /([\d,\.]+[kKmM]?)(?=\s*(?:per|\/|pa|annually|yearly|monthly|hourly|daily|pm|ph|a\s|year|month|day|hour|pro\s))/i;
+      singleMatch = text.match(amountWithPeriodPattern);
+    }
+
+    // Priority 3: Compensation keyword + amount
+    if (!singleMatch && /\b(salary|compensation|pay|wage|rate)\b/i.test(text)) {
+      const keywordPattern = /(?:salary|compensation|pay|wage|rate)[:\s]+[\$£€¥₹₽₩₪]?\s*([\d,\.]+[kKmM]?)/i;
+      singleMatch = text.match(keywordPattern);
+    }
+
     if (singleMatch) {
-      const amount = extractAmount(singleMatch[0]);
+      // Extract from group 1 if it exists (currency pattern), otherwise from group 0
+      const amountStr = singleMatch[1] || singleMatch[0].replace(/[\$£€¥₹₽₩₪]/g, '').trim();
+      const amount = extractAmount(amountStr);
       if (amount !== null) {
         minAmount = amount;
         maxAmount = amount;
@@ -391,12 +418,18 @@ export function toComparable(
     };
   }
 
+  // isEstimate is ALWAYS true because all conversions involve assumptions
+  // Add conversion disclaimers
+  warnings.push('This is an estimate: any compensation conversion introduces assumptions');
+
   // Use average of min/max for single comparable value
   let value = (record.minAmount + record.maxAmount) / 2;
 
   // Apply period conversion if needed
   if (record.period && record.period !== targetPeriod) {
-    value = convertPeriod(value, record.period, targetPeriod, warnings);
+    const conversionWarnings: string[] = [];
+    value = convertPeriod(value, record.period, targetPeriod, conversionWarnings);
+    warnings.push(...conversionWarnings);
   } else if (!record.period) {
     warnings.push('Source record has no period — cannot convert');
   }
@@ -421,15 +454,6 @@ export function toComparable(
   if (fx) {
     result.fxRate = fx.rate;
     result.fxDate = fx.date;
-  }
-
-  // Add conversion assumptions to warnings
-  if (record.period && record.period !== targetPeriod) {
-    warnings.push(`Period converted from ${record.period} to ${targetPeriod} using assumptions:`);
-    warnings.push(`  - Hours per year: ${HOURS_PER_YEAR}`);
-    warnings.push(`  - Hours per month: ${HOURS_PER_MONTH}`);
-    warnings.push(`  - Days per year: ${DAYS_PER_YEAR}`);
-    warnings.push(`  - Days per month: ${DAYS_PER_MONTH}`);
   }
 
   return result;
@@ -471,16 +495,26 @@ function convertPeriod(
   }
 
   // Convert from yearly to target period
+  let result = yearly;
   switch (toPeriod) {
     case 'hour':
-      return yearly / HOURS_PER_YEAR;
+      result = yearly / HOURS_PER_YEAR;
+      warnings.push(`Converted to hourly: dividing annual by ${HOURS_PER_YEAR} hours/year`);
+      break;
     case 'day':
-      return yearly / DAYS_PER_YEAR;
+      result = yearly / DAYS_PER_YEAR;
+      warnings.push(`Converted to daily: dividing annual by ${DAYS_PER_YEAR} days/year`);
+      break;
     case 'month':
-      return yearly / MONTHS_PER_YEAR;
+      result = yearly / MONTHS_PER_YEAR;
+      warnings.push(`Converted to monthly: dividing annual by ${MONTHS_PER_YEAR} months/year`);
+      break;
     case 'year':
-      return yearly;
+      result = yearly;
+      break;
   }
+
+  return result;
 }
 
 // ============================================================
