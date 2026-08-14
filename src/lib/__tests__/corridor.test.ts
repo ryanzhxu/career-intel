@@ -134,7 +134,9 @@ describe('getCorridor', () => {
         summary: 'Test summary',
         requirementsText: 'Test requirement',
         sourceUrl: 'https://example.gov/test',
-        sourcePublishedAt: new Date(0), // UNKNOWN_SOURCE_PUBLISHED_AT sentinel
+        // No visible publication date on the source page. Stored as a real
+        // null now that the column is nullable — never a placeholder date.
+        sourcePublishedAt: null,
         effectiveFrom: new Date('2026-01-01'),
         effectiveTo: null,
       },

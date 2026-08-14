@@ -456,7 +456,11 @@ model CorridorRoute {
   summary           String
   requirementsText  String
   sourceUrl         String
-  sourcePublishedAt DateTime
+  // Nullable on purpose. Many official immigration pages carry no visible
+  // publication date. "We do not know when this was published" is a real,
+  // displayable answer; storing a placeholder date would be exactly the kind
+  // of invented provenance this product exists to avoid.
+  sourcePublishedAt DateTime?
   effectiveFrom     DateTime
   effectiveTo       DateTime?
 

@@ -13,24 +13,21 @@ import { db as defaultDb } from '@/lib/db';
 export const STALE_AFTER_DAYS = 180;
 
 /**
- * prisma/schema.prisma is a FROZEN file and defines CorridorRoute.sourcePublishedAt
- * as a non-nullable DateTime. Some verified official source pages show no visible
- * publish/update date, and inventing one is exactly the failure this content model
- * exists to prevent. So: content files may legitimately record sourcePublishedAt as
- * null, and the DB layer maps that to this unmistakable sentinel (the Unix epoch —
- * never a plausible real date) instead. Every read path in this file translates the
- * sentinel back to `null` before returning data, so no caller ever sees a fabricated
- * date. This is a workaround for a schema it is out of scope to change; a follow-up
- * migration should make the column nullable and remove this sentinel.
+ * CorridorRoute.sourcePublishedAt is nullable. Many verified official immigration
+ * pages carry no visible publish or update date, and inventing one is exactly the
+ * failure this content model exists to prevent. null means "no date was visible on
+ * the source page" and must be displayed as such — never rendered as a date.
+ *
+ * An earlier revision stored the Unix epoch as a sentinel because the column was
+ * non-nullable. That was removed: any consumer querying CorridorRoute directly
+ * would have seen 1970-01-01 and could have rendered it as a real publication date.
  */
-export const UNKNOWN_SOURCE_PUBLISHED_AT = new Date(0);
-
-function encodeSourcePublishedAt(value: string | null): Date {
-  return value === null ? UNKNOWN_SOURCE_PUBLISHED_AT : new Date(value);
+function encodeSourcePublishedAt(value: string | null): Date | null {
+  return value === null ? null : new Date(value);
 }
 
-function decodeSourcePublishedAt(value: Date): string | null {
-  return value.getTime() === UNKNOWN_SOURCE_PUBLISHED_AT.getTime() ? null : value.toISOString();
+function decodeSourcePublishedAt(value: Date | null): string | null {
+  return value === null ? null : value.toISOString();
 }
 
 export type CorridorStatus = 'covered' | 'stale' | 'not-covered';
@@ -77,7 +74,7 @@ function toRouteView(route: {
   summary: string;
   requirementsText: string;
   sourceUrl: string;
-  sourcePublishedAt: Date;
+  sourcePublishedAt: Date | null;
   effectiveFrom: Date;
   effectiveTo: Date | null;
 }): CorridorRouteView {
