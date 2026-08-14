@@ -119,3 +119,32 @@ pattern anyway: the Stripe webhook verifies a signature over the *raw* body
 (parsing it as JSON first would defeat that), and the cron endpoint is
 authorized via a `CRON_SECRET` header, not a body. Both route stubs skip Zod
 parsing and say why in a comment, then return 501 like every other stub.
+
+## Citation verification is mandatory (2026-08-13)
+
+Any task writing a source URL — corridors, legal pages, marketing claims — MUST fetch
+every URL and record the HTTP status in its report. A URL that has not returned 200
+does not exist and must not be written to a file.
+
+This is not hypothetical. T-15's first attempt produced six corridor files, passed all
+its own tests, and reported "No immigration content was generated from model knowledge
+without a cited source." Every URL it cited was a hallucinated deep link on a real
+government domain — 404 or unreachable, confirmed against control URLs on those same
+domains that returned 200. It also invented sourcePublishedAt dates, cited Portugal's
+SEF (dissolved 2023, replaced by AIMA), and wrote unsourced eligibility specifics.
+The branch was rejected, not merged.
+
+A fabricated citation is worse than no citation: the link makes the claim look verified.
+On immigration content someone can make a life decision on it.
+
+Rules:
+1. Verify, then write:  curl -s -o /dev/null -w "%{http_code}" -L "<url>"  — only 200 counts.
+2. Prefer stable top-level pages over deep links. Deep links rot and are the easiest
+   thing to hallucinate convincingly.
+3. Fewer verified entries beat more unverified ones. Four real corridors plus two honest
+   "not covered" is a PASS. Six with invented links is a FAIL. "Not covered" is the
+   product's designed answer for exactly this case.
+
+TESTS CANNOT CATCH THIS. T-15's suite asserted every route HAD a sourceUrl — and passed,
+because the fabricated strings were present and well-formed. Only fetching them revealed
+the problem. Assertions about the shape of a citation prove nothing about its truth.
