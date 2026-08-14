@@ -148,3 +148,24 @@ Rules:
 TESTS CANNOT CATCH THIS. T-15's suite asserted every route HAD a sourceUrl — and passed,
 because the fabricated strings were present and well-formed. Only fetching them revealed
 the problem. Assertions about the shape of a citation prove nothing about its truth.
+
+## EligibilityDeclaration.value encoding contract (2026-08-13)
+
+src/lib/declarations.ts is the ONLY place declaration values are encoded or
+decoded. Every writer and every reader must route through it.
+
+Why: `value` is a plain String column in the frozen schema, so the schema said
+nothing about encoding. T-08 (writer) and T-14 (reader) were built in parallel
+and each invented its own format — T-08 wrote "US: needs-sponsorship", T-14
+expected {"countryCode":"US","status":"needs-sponsorship"}. Both passed all of
+their own tests, because each was internally consistent.
+
+The symptom was silent and total: every gate returned 'unknown', so every job
+sat in "needs review" forever and the product could never say "eligible". No
+crash, no red test. Caught only by feeding real intake output to the real gate
+engine — see src/lib/__tests__/intake-gates-seam.test.ts, the regression test.
+
+Lesson for the remaining tasks: contract-first stops agents from editing the
+same FILE, but a loosely-typed column is not a contract. Wherever two tasks
+agree on the CONTENTS of a String/Json field, write a shared codec and a seam
+test. Freezing the schema is not enough.

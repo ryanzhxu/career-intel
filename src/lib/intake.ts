@@ -4,6 +4,13 @@
  */
 
 import type { EvidenceKind, DeclarationType } from './types';
+import {
+  encodeWorkAuth,
+  encodeSalaryFloor,
+  encodeLocationLimit,
+  encodeList,
+  normalizeWorkAuthStatus,
+} from './declarations';
 
 /**
  * User's complete answers across the six-step intake flow.
@@ -71,13 +78,16 @@ export function deriveDeclarations(
   // Work authorization (per country if provided)
   if (answers.workAuthorizationPerCountry && Object.keys(answers.workAuthorizationPerCountry).length > 0) {
     for (const [country, auth] of Object.entries(answers.workAuthorizationPerCountry)) {
-      if (auth) {
-        declarations.push({
-          type: 'workAuth',
-          value: `${country}: ${auth}`,
-          derivedFrom: 'workAuthorizationPerCountry',
-        });
-      }
+      if (!auth) continue;
+      const status = normalizeWorkAuthStatus(auth);
+      // An unrecognized answer is NOT a declaration. Writing a guess here
+      // would let a gate report on a fact the user never actually stated.
+      if (!status) continue;
+      declarations.push({
+        type: 'workAuth',
+        value: encodeWorkAuth({ countryCode: country, status }),
+        derivedFrom: 'workAuthorizationPerCountry',
+      });
     }
   }
 
@@ -85,7 +95,7 @@ export function deriveDeclarations(
   if (answers.languages && answers.languages.length > 0) {
     declarations.push({
       type: 'language',
-      value: answers.languages.join(', '),
+      value: encodeList(answers.languages),
       derivedFrom: 'languages',
     });
   }
@@ -95,7 +105,11 @@ export function deriveDeclarations(
     const currency = answers.salaryCurrency || 'USD';
     declarations.push({
       type: 'salaryFloor',
-      value: `${answers.salaryFloor} ${currency}`,
+      value: encodeSalaryFloor({
+        amount: answers.salaryFloor,
+        currency,
+        period: 'year',
+      }),
       derivedFrom: 'salaryFloor',
     });
   }
@@ -104,7 +118,7 @@ export function deriveDeclarations(
   if (answers.employmentTypes && answers.employmentTypes.length > 0) {
     declarations.push({
       type: 'employmentType',
-      value: answers.employmentTypes.join(', '),
+      value: encodeList(answers.employmentTypes),
       derivedFrom: 'employmentTypes',
     });
   }
@@ -122,7 +136,10 @@ export function deriveDeclarations(
   if (answers.locationLimits && answers.locationLimits.length > 0) {
     declarations.push({
       type: 'locationLimit',
-      value: answers.locationLimits.join(', '),
+      value: encodeLocationLimit({
+        allowedArrangements: ['remote', 'hybrid', 'onsite'],
+        allowedCountries: answers.locationLimits,
+      }),
       derivedFrom: 'locationLimits',
     });
   }
