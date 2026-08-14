@@ -1,0 +1,103 @@
+{
+  "postings": [
+    {
+      "id": "07d8d17e-f7fa-40a3-9f17-5f3b4a8c1234",
+      "text": "Product Manager",
+      "createdAt": 1722000000000,
+      "updatedAt": 1722086400000,
+      "categories": {
+        "department": "Product",
+        "level": "Mid-Level",
+        "commitment": "Full-time",
+        "location": "San Francisco, CA"
+      },
+      "descriptionPlain": "We are looking for an experienced Product Manager to lead our consumer products team...",
+      "description": "<div><h2>Product Manager</h2><p>We are looking for an experienced Product Manager to lead our consumer products team...</p></div>",
+      "additional": [],
+      "followers": [],
+      "owner": {
+        "id": "user-123",
+        "email": "hiring@example.com",
+        "name": "Hiring Manager"
+      },
+      "closedAt": null,
+      "archivedAt": null,
+      "urls": {
+        "list": "https://jobs.example.com/",
+        "show": "https://jobs.example.com/jobs/product-manager"
+      },
+      "distributionChannels": [],
+      "tags": [],
+      "hiringTeam": {
+        "source": [],
+        "sourcingTeam": []
+      }
+    },
+    {
+      "id": "12c9e3a1-b2d4-4e5f-9a8c-7d6e5f4c3b2a",
+      "text": "Senior Software Engineer",
+      "createdAt": 1721913600000,
+      "updatedAt": 1722086400000,
+      "categories": {
+        "department": "Engineering",
+        "level": "Senior",
+        "commitment": "Full-time",
+        "location": "San Francisco, CA"
+      },
+      "descriptionPlain": "We are seeking a talented Senior Software Engineer with 5+ years of experience...",
+      "description": "<div><h2>Senior Software Engineer</h2><p>We are seeking a talented Senior Software Engineer with 5+ years of experience...</p></div>",
+      "additional": [],
+      "followers": [],
+      "owner": {
+        "id": "user-456",
+        "email": "eng-hiring@example.com",
+        "name": "Engineering Lead"
+      },
+      "closedAt": null,
+      "archivedAt": null,
+      "urls": {
+        "list": "https://jobs.example.com/",
+        "show": "https://jobs.example.com/jobs/senior-software-engineer"
+      },
+      "distributionChannels": [],
+      "tags": [],
+      "hiringTeam": {
+        "source": [],
+        "sourcingTeam": []
+      }
+    },
+    {
+      "id": "5f8e9d7c-1a2b-3c4d-5e6f-7g8h9i0j1k2l",
+      "text": "Data Scientist",
+      "createdAt": 1721827200000,
+      "updatedAt": 1722086400000,
+      "categories": {
+        "department": "Data & Analytics",
+        "level": "Mid-Level",
+        "commitment": "Full-time",
+        "location": "New York, NY"
+      },
+      "descriptionPlain": "We are looking for a Data Scientist to join our analytics team and drive insights...",
+      "description": "<div><h2>Data Scientist</h2><p>We are looking for a Data Scientist to join our analytics team and drive insights...</p></div>",
+      "additional": [],
+      "followers": [],
+      "owner": {
+        "id": "user-789",
+        "email": "data-hiring@example.com",
+        "name": "Data Lead"
+      },
+      "closedAt": null,
+      "archivedAt": null,
+      "urls": {
+        "list": "https://jobs.example.com/",
+        "show": "https://jobs.example.com/jobs/data-scientist"
+      },
+      "distributionChannels": [],
+      "tags": [],
+      "hiringTeam": {
+        "source": [],
+        "sourcingTeam": []
+      }
+    }
+  ]
+}
