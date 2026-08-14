@@ -1,0 +1,230 @@
+{
+  "SearchResult": [
+    {
+      "MatchedObjectId": "398123",
+      "MatchedObjectDescriptor": {
+        "JobTitle": "Economist",
+        "DepartmentName": "Department of Labor",
+        "PublicationStartDate": "2026-07-15T00:00:00Z",
+        "ApplicationCloseDate": "2026-08-20T23:59:59Z",
+        "PositionLocation": [
+          {
+            "LocationName": "Washington, DC",
+            "CountryCode": "US"
+          }
+        ],
+        "OrganizationName": "Department of Labor",
+        "SubAgencyName": "Bureau of Labor Statistics",
+        "JobCategory": [
+          {
+            "Code": "0110",
+            "Name": "Economist"
+          }
+        ],
+        "JobGrade": [
+          {
+            "Code": "GS",
+            "HighRange": 13
+          }
+        ],
+        "SalaryRange": [
+          {
+            "MinimumRange": 75000,
+            "MaximumRange": 97500,
+            "RateIntervalCode": "PA",
+            "CurrencyCode": "USD"
+          }
+        ],
+        "PositionOffered": [
+          {
+            "JobPositionTitle": "Economist, GS-0110-13",
+            "NumberOfPositions": 1
+          }
+        ],
+        "EmploymentType": [
+          {
+            "Code": "permanent",
+            "Name": "Permanent"
+          }
+        ],
+        "SecurityClearance": [
+          {
+            "Code": "none",
+            "Name": "None"
+          }
+        ],
+        "TravelPercentage": "5",
+        "TeleworkOption": [
+          {
+            "Code": "Full-time",
+            "Name": "Full-time Telework"
+          }
+        ],
+        "UserArea": {
+          "Details": {
+            "Relocation": "Authorized",
+            "LongDescription": "<p>The Bureau of Labor Statistics seeks an experienced Economist to join our research team...</p>",
+            "LowGrade": "13",
+            "HighGrade": "13",
+            "Promote": "Up to 13",
+            "Salary": "$75,000 - $97,500 per year",
+            "SalaryBasis": "Per Year",
+            "EducationRequired": "Degree from accredited college"
+          }
+        }
+      }
+    },
+    {
+      "MatchedObjectId": "398124",
+      "MatchedObjectDescriptor": {
+        "JobTitle": "Environmental Protection Specialist",
+        "DepartmentName": "Environmental Protection Agency",
+        "PublicationStartDate": "2026-07-18T00:00:00Z",
+        "ApplicationCloseDate": "2026-08-25T23:59:59Z",
+        "PositionLocation": [
+          {
+            "LocationName": "San Francisco, CA",
+            "CountryCode": "US"
+          },
+          {
+            "LocationName": "Seattle, WA",
+            "CountryCode": "US"
+          }
+        ],
+        "OrganizationName": "Environmental Protection Agency",
+        "SubAgencyName": "Air and Radiation Division",
+        "JobCategory": [
+          {
+            "Code": "0401",
+            "Name": "Environmental Protection Specialist"
+          }
+        ],
+        "JobGrade": [
+          {
+            "Code": "GS",
+            "HighRange": 12
+          }
+        ],
+        "SalaryRange": [
+          {
+            "MinimumRange": 64000,
+            "MaximumRange": 83200,
+            "RateIntervalCode": "PA",
+            "CurrencyCode": "USD"
+          }
+        ],
+        "PositionOffered": [
+          {
+            "JobPositionTitle": "Environmental Protection Specialist, GS-0401-12",
+            "NumberOfPositions": 2
+          }
+        ],
+        "EmploymentType": [
+          {
+            "Code": "permanent",
+            "Name": "Permanent"
+          }
+        ],
+        "SecurityClearance": [
+          {
+            "Code": "none",
+            "Name": "None"
+          }
+        ],
+        "TravelPercentage": "10",
+        "TeleworkOption": [
+          {
+            "Code": "Hybrid",
+            "Name": "Hybrid Telework"
+          }
+        ],
+        "UserArea": {
+          "Details": {
+            "Relocation": "Authorized",
+            "LongDescription": "<p>Join the EPA's Air and Radiation Division as an Environmental Protection Specialist...</p>",
+            "LowGrade": "11",
+            "HighGrade": "12",
+            "Promote": "Up to 12",
+            "Salary": "$64,000 - $83,200 per year",
+            "SalaryBasis": "Per Year",
+            "EducationRequired": "High school graduation or equivalent"
+          }
+        }
+      }
+    },
+    {
+      "MatchedObjectId": "398125",
+      "MatchedObjectDescriptor": {
+        "JobTitle": "Software Developer",
+        "DepartmentName": "Department of Defense",
+        "PublicationStartDate": "2026-07-20T00:00:00Z",
+        "ApplicationCloseDate": "2026-09-10T23:59:59Z",
+        "PositionLocation": [
+          {
+            "LocationName": "Arlington, VA",
+            "CountryCode": "US"
+          }
+        ],
+        "OrganizationName": "Department of Defense",
+        "SubAgencyName": "Defense Information Systems Agency",
+        "JobCategory": [
+          {
+            "Code": "2210",
+            "Name": "Information Technology Specialist"
+          }
+        ],
+        "JobGrade": [
+          {
+            "Code": "GS",
+            "HighRange": 14
+          }
+        ],
+        "SalaryRange": [
+          {
+            "MinimumRange": 85000,
+            "MaximumRange": 110500,
+            "RateIntervalCode": "PA",
+            "CurrencyCode": "USD"
+          }
+        ],
+        "PositionOffered": [
+          {
+            "JobPositionTitle": "Information Technology Specialist, GS-2210-14",
+            "NumberOfPositions": 1
+          }
+        ],
+        "EmploymentType": [
+          {
+            "Code": "permanent",
+            "Name": "Permanent"
+          }
+        ],
+        "SecurityClearance": [
+          {
+            "Code": "secret",
+            "Name": "Secret"
+          }
+        ],
+        "TravelPercentage": "0",
+        "TeleworkOption": [
+          {
+            "Code": "No Telework",
+            "Name": "No Telework"
+          }
+        ],
+        "UserArea": {
+          "Details": {
+            "Relocation": "Authorized",
+            "LongDescription": "<p>DISA is seeking a Software Developer to support critical defense systems...</p>",
+            "LowGrade": "12",
+            "HighGrade": "14",
+            "Promote": "Up to 14",
+            "Salary": "$85,000 - $110,500 per year",
+            "SalaryBasis": "Per Year",
+            "EducationRequired": "Bachelor's degree in Computer Science or related field"
+          }
+        }
+      }
+    }
+  ]
+}

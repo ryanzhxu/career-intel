@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "jobs": [
+      {
+        "id": "generic-001",
+        "title": "Senior Software Engineer",
+        "company": "TechCorp",
+        "location": "San Francisco, CA",
+        "url": "https://techcorp.com/jobs/senior-engineer",
+        "posted_date": "2026-08-10T10:00:00Z",
+        "description": "We are looking for a Senior Software Engineer to join our team. Experience with TypeScript, React, and cloud infrastructure required."
+      },
+      {
+        "id": "generic-002",
+        "title": "Product Manager",
+        "company": "StartupAI",
+        "location": "New York, NY",
+        "url": "https://startupaI.com/jobs/pm",
+        "posted_date": "2026-08-09T14:30:00Z",
+        "description": "Help build the future of AI applications. 5+ years of product management experience required."
+      },
+      {
+        "id": "generic-003",
+        "title": "Data Scientist",
+        "company": "DataViz Inc",
+        "location": "Remote",
+        "url": "https://dataviz.com/jobs/data-scientist",
+        "posted_date": "2026-08-08T09:15:00Z",
+        "description": "Looking for a data scientist with strong statistical skills and Python expertise."
+      }
+    ]
+  }
+}
