@@ -137,7 +137,7 @@ export function normalizeRawListing(
     seniority: parsed.seniority ?? null,
     descriptionText: parsed.descriptionText ?? null,
     postedAt: parsed.postedAt ?? null,
-    lastSeenAt: parsed.lastSeenAt,
+    lastSeenAt: parsed.lastSeenAt || new Date(),
     closedAt: parsed.closedAt ?? null,
     applyUrl: parsed.applyUrl ?? null,
   };
@@ -235,7 +235,9 @@ export async function upsertListing(
     updates.employmentType = input.employmentType;
     updates.seniority = input.seniority;
     updates.descriptionText = input.descriptionText;
-    updates.postedAt = input.postedAt;
+    if (input.postedAt !== null) {
+      updates.postedAt = input.postedAt;
+    }
     updates.applyUrl = input.applyUrl;
   } else {
     // This source is weaker; only update null fields
@@ -245,7 +247,7 @@ export async function upsertListing(
     if (!existing.employmentType) updates.employmentType = input.employmentType;
     if (!existing.seniority) updates.seniority = input.seniority;
     if (!existing.descriptionText) updates.descriptionText = input.descriptionText;
-    if (!existing.postedAt) updates.postedAt = input.postedAt;
+    if (!existing.postedAt && input.postedAt) updates.postedAt = input.postedAt;
     if (!existing.applyUrl) updates.applyUrl = input.applyUrl;
   }
 

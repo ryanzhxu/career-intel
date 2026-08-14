@@ -8,8 +8,9 @@ function slug(text: string): string {
   return text
     .toLowerCase()
     .trim()
-    .replace(/\s+/g, ' ') // collapse whitespace
-    .replace(/[^\w\s-]/g, ''); // strip punctuation (keep alphanumeric, spaces, hyphens)
+    .replace(/[^\w\s-]/g, ' ') // replace punctuation with spaces (preserve word boundaries)
+    .replace(/\s+/g, ' ') // collapse multiple spaces into one
+    .trim(); // final trim
 }
 
 export interface DedupeKeyInput {
