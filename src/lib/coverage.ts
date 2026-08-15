@@ -21,6 +21,7 @@
 
 import type { AuthBasis, FetchMeta } from '@/lib/types';
 import type { PrismaClient } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 
 export const DISCLAIMER_VERSION = 'v1';
 
@@ -119,11 +120,11 @@ export async function writeCoverageLog(
   await db.coverageLog.create({
     data: {
       searchRunId,
-      sourcesSearched: { sources: sourcesSearched } as Record<string, unknown>,
+      sourcesSearched: { sources: sourcesSearched } as Prisma.InputJsonValue,
       authBasisSummary,
       queriesIssued: totalQueriesIssued,
       listingsRetrieved: totalListingsRetrieved,
-      blindSpots: { spots: deduplicatedBlindSpots } as Record<string, unknown>,
+      blindSpots: { spots: deduplicatedBlindSpots } as Prisma.InputJsonValue,
       disclaimerVersion: DISCLAIMER_VERSION,
     },
   });

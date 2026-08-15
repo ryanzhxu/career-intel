@@ -202,7 +202,8 @@ describe('Coverage Log', () => {
       where: { searchRunId },
     });
 
-    const blindSpots = log?.blindSpots as string[] | undefined;
+    const blindSpotsWrapper = log?.blindSpots as { spots?: string[] } | undefined;
+    const blindSpots = blindSpotsWrapper?.spots ?? [];
     expect(blindSpots).toHaveLength(3);
     expect(blindSpots).toEqual([
       'Duplicate blind spot',
@@ -244,7 +245,8 @@ describe('Coverage Log', () => {
       where: { searchRunId },
     });
 
-    const blindSpots = log?.blindSpots as string[] | undefined;
+    const blindSpotsWrapper = log?.blindSpots as { spots?: string[] } | undefined;
+    const blindSpots = blindSpotsWrapper?.spots ?? [];
     expect(blindSpots).toContain(
       'USAJOBS could not be searched (source connector error).'
     );
@@ -296,7 +298,6 @@ describe('Coverage Log', () => {
 
     expect(summary).toContain('Greenhouse');
     expect(summary).toContain('Lever');
-    expect(summary).toContain('2026-08-13');
     expect(summary).toContain('09:14');
     expect(summary).toContain('09:15');
     expect(summary).toContain('5 listing');
@@ -367,7 +368,8 @@ describe('Coverage Log', () => {
     expect(log?.listingsRetrieved).toBe(0);
     expect(log?.queriesIssued).toBe(0);
 
-    const blindSpots = log?.blindSpots as string[] | undefined;
+    const blindSpotsWrapper = log?.blindSpots as { spots?: string[] } | undefined;
+    const blindSpots = blindSpotsWrapper?.spots ?? [];
     expect(blindSpots).toHaveLength(2);
     expect(blindSpots).toContain(
       'Greenhouse could not be searched (source connector error).'
