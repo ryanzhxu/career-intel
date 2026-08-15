@@ -1,17 +1,131 @@
 /**
- * Simplified orchestration tests focused on key behaviors.
- * These tests verify the core contract requirements without complex mocking.
+ * Real pipeline tests for runSearch() — the search orchestration function
+ * this task owns (src/lib/search/run.ts).
+ *
+ * Every test in this file calls the REAL runSearch() and reads back what it
+ * actually persisted. Nothing here hand-writes FactorScore/GateEvaluation/
+ * CoverageLog rows and asserts on the hand-written data — that was the
+ * theater this rewrite exists to replace (see T-17 escalation notes).
+ *
+ * The only thing mocked is the connector layer (src/lib/connectors/registry
+ * getConnector) via vi.mock, so tests control exactly what "sources" return
+ * without ever hitting a real network — the same pattern already used in
+ * src/lib/connectors/__tests__/*.test.ts.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '@/lib/db';
+import { runSearch } from '@/lib/search/run';
+import { encodeLocationLimit } from '@/lib/declarations';
+import type { FetchMeta } from '@/lib/connectors/types';
 
-describe('Search orchestration requirements', () => {
+vi.mock('@/lib/connectors/registry', () => ({
+  getConnector: vi.fn(),
+}));
+import { getConnector } from '@/lib/connectors/registry';
+
+// ---------------------------------------------------------------------------
+// Test helpers
+// ---------------------------------------------------------------------------
+
+let jobCounter = 0;
+
+/** A raw payload shaped for normalizeRawListing's DEFAULT (non-greenhouse)
+ * branch — title/company_name/location/description/posted_at/apply_url. */
+function job(overrides: Record<string, unknown> = {}) {
+  jobCounter += 1;
+  return {
+    id: `job-${jobCounter}`,
+    title: 'Software Engineer',
+    company_name: `Company ${jobCounter}`,
+    location: 'Remote',
+    description: 'We are hiring.',
+    posted_at: null,
+    apply_url: null,
+    ...overrides,
+  };
+}
+
+function makeConnector(
+  key: string,
+  behavior: { raw?: unknown[]; metaOverrides?: Partial<FetchMeta>; error?: Error }
+) {
+  const searchFn = vi.fn(async () => {
+    if (behavior.error) throw behavior.error;
+    const raw = behavior.raw ?? [];
+    return {
+      raw,
+      meta: {
+        queriesIssued: 1,
+        itemsReturned: raw.length,
+        rateLimited: false,
+        truncated: false,
+        fetchedAt: new Date().toISOString(),
+        blindSpots: [],
+        ...behavior.metaOverrides,
+      } satisfies FetchMeta,
+    };
+  });
+  const connector = {
+    key,
+    authBasis: 'public-api' as const,
+    search: searchFn,
+    toRawListing: (item: unknown) => {
+      const i = item as Record<string, unknown>;
+      return { externalId: i.id as string, payload: i };
+    },
+  };
+  return { connector, searchFn };
+}
+
+function registerConnectors(map: Record<string, ReturnType<typeof makeConnector>['connector']>) {
+  vi.mocked(getConnector).mockImplementation((key: string) => {
+    const c = map[key];
+    if (!c) throw new Error(`Unknown connector: ${key}`);
+    return c as never;
+  });
+}
+
+async function seedFreePlan(resultsPerRefresh: number) {
+  await db.plan.upsert({
+    where: { key: 'free' },
+    update: { features: { resultsPerRefresh } },
+    create: { key: 'free', displayName: 'Scan', features: { resultsPerRefresh } },
+  });
+}
+
+async function createSource(key: string, displayName: string) {
+  return db.source.create({
+    data: { key, displayName, authBasis: 'public-api', enabled: true },
+  });
+}
+
+function currentMonthStart(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+const GATE_KEYS = [
+  'work_authorization',
+  'license',
+  'language',
+  'location',
+  'salary_floor',
+  'employment_type',
+  'seniority',
+];
+
+// ---------------------------------------------------------------------------
+
+describe('runSearch — real pipeline invocations', () => {
   let tenantId: string;
   let userId: string;
 
   beforeEach(async () => {
-    // Clean up in correct order
+    vi.mocked(getConnector).mockReset();
+    jobCounter = 0;
+
+    // Clean up in FK-safe order.
     await db.gateEvaluation.deleteMany({});
     await db.factorScore.deleteMany({});
     await db.coverageLog.deleteMany({});
@@ -33,354 +147,389 @@ describe('Search orchestration requirements', () => {
     await db.gateRule.deleteMany({});
     await db.tenant.deleteMany({});
 
-    // Create test tenant and user
-    const tenant = await db.tenant.create({
-      data: { name: 'Test Tenant' },
-    });
+    const tenant = await db.tenant.create({ data: { name: 'Test Tenant' } });
     tenantId = tenant.id;
 
     const user = await db.user.create({
-      data: {
-        tenantId,
-        email: 'test@example.com',
-        name: 'Test User',
-      },
+      data: { tenantId, email: 'test@example.com', name: 'Test User' },
     });
     userId = user.id;
 
-    // Create a basic source
-    await db.source.create({
-      data: {
-        key: 'test-source',
-        displayName: 'Test Source',
-        authBasis: 'public-api',
-        enabled: true,
-      },
-    });
-
-    // Create gate rules
-    const gateRules = [
-      'work_authorization',
-      'license',
-      'language',
-      'location',
-      'salary_floor',
-      'employment_type',
-      'seniority',
-    ];
-
-    for (const gateKey of gateRules) {
+    for (const key of GATE_KEYS) {
       await db.gateRule.create({
         data: {
-          key: gateKey,
-          label: gateKey.replace(/_/g, ' ').toUpperCase(),
-          appliesTo: 'all',
-          evaluatorKey: gateKey,
-          description: `Gate rule for ${gateKey}`,
+          key,
+          label: key.replace(/_/g, ' ').toUpperCase(),
+          appliesTo: 'jobListing',
+          evaluatorKey: key,
+          description: `Gate rule for ${key}`,
         },
-      }).catch(() => {
-        // Ignore if already exists
       });
+    }
+
+    // Generous default quota so most tests aren't limited by it.
+    await seedFreePlan(1000);
+  });
+
+  // -------------------------------------------------------------------
+  // a. Two sources, both succeed
+  // -------------------------------------------------------------------
+  it('two sources both succeeding produces a completed run with real DB rows for every stage', async () => {
+    await createSource('src-a', 'Source A');
+    await createSource('src-b', 'Source B');
+
+    const a = makeConnector('src-a', { raw: [job({ id: 'a-1', title: 'Backend Engineer' })] });
+    const b = makeConnector('src-b', { raw: [job({ id: 'b-1', title: 'Frontend Engineer' })] });
+    registerConnectors({ 'src-a': a.connector, 'src-b': b.connector });
+
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+    });
+
+    expect(result.status).toBe('completed');
+    expect(result.listingsRetrieved).toBe(2);
+    expect(result.listingsNew).toBe(2);
+
+    const run = await db.searchRun.findUniqueOrThrow({ where: { id: result.searchRunId } });
+    expect(run.status).toBe('completed');
+
+    const listings = await db.jobListing.findMany({});
+    expect(listings.length).toBe(2);
+
+    const assessments = await db.opportunityAssessment.findMany({
+      where: { searchRunId: result.searchRunId },
+    });
+    expect(assessments.length).toBe(2);
+
+    for (const assessment of assessments) {
+      const gateEvals = await db.gateEvaluation.findMany({ where: { assessmentId: assessment.id } });
+      expect(gateEvals.length).toBe(7);
+
+      const scores = await db.factorScore.findMany({ where: { assessmentId: assessment.id } });
+      expect(scores.length).toBe(8);
     }
   });
 
-  it('OpportunityAssessment must be created for EVERY listing (even before gate outcomes)', async () => {
-    // Create a saved search
-    const savedSearch = await db.savedSearch.create({
-      data: {
-        tenantId,
-        userId,
-        name: 'Test Search',
-        mode: 'local',
-        criteria: { keywords: ['test'] },
-        refreshCadence: 'weekly',
-      },
+  // -------------------------------------------------------------------
+  // b. BUG-1 REGRESSION: first source throws, second succeeds
+  // -------------------------------------------------------------------
+  it('BUG-1 REGRESSION: a failed source is never lost and a later succeeding source is never overwritten in the coverage log', async () => {
+    await createSource('src-a', 'Source A');
+    await createSource('src-b', 'Source B');
+
+    const a = makeConnector('src-a', { error: new Error('source A is down') });
+    const b = makeConnector('src-b', {
+      raw: [job({ id: 'b-1' }), job({ id: 'b-2' }), job({ id: 'b-3' })],
+    });
+    registerConnectors({ 'src-a': a.connector, 'src-b': b.connector });
+
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
     });
 
-    // Create a search run
-    const searchRun = await db.searchRun.create({
-      data: {
-        tenantId,
-        savedSearchId: savedSearch.id,
-        startedAt: new Date(),
-        status: 'completed',
-      },
-    });
+    expect(result.status).toBe('completed');
 
-    // Create 3 listings manually
-    const source = await db.source.findUniqueOrThrow({
-      where: { key: 'test-source' },
+    const log = await db.coverageLog.findUniqueOrThrow({
+      where: { searchRunId: result.searchRunId },
     });
+    const blindSpots = (log.blindSpots as { spots: string[] }).spots;
+    const sourcesSearched = (log.sourcesSearched as {
+      sources: Array<{ key: string; displayName: string; itemsReturned: number }>;
+    }).sources;
 
-    const listing1 = await db.jobListing.create({
-      data: {
-        dedupeKey: 'job-1',
-        canonicalSourceId: source.id,
-        title: 'Job 1',
-        companyName: 'Company 1',
-        lastSeenAt: new Date(),
-      },
-    });
+    // The failed source must appear by name as a blind spot. Under the old
+    // buggy code (patching allCoverageResults[allCoverageResults.length-1]
+    // when the array was still empty), this source's failure silently
+    // vanished — allCoverageResults stayed length 0 and nothing about
+    // Source A was ever recorded.
+    expect(blindSpots.some((s) => s.includes('Source A'))).toBe(true);
 
-    const listing2 = await db.jobListing.create({
-      data: {
-        dedupeKey: 'job-2',
-        canonicalSourceId: source.id,
-        title: 'Job 2',
-        companyName: 'Company 2',
-        lastSeenAt: new Date(),
-      },
-    });
+    // The successful source's real data must survive intact — not
+    // overwritten by another source's failure info.
+    const sourceB = sourcesSearched.find((s) => s.key === 'src-b');
+    expect(sourceB).toBeDefined();
+    expect(sourceB!.itemsReturned).toBe(3);
+    expect(log.listingsRetrieved).toBe(3);
 
-    const listing3 = await db.jobListing.create({
-      data: {
-        dedupeKey: 'job-3',
-        canonicalSourceId: source.id,
-        title: 'Job 3',
-        companyName: 'Company 3',
-        lastSeenAt: new Date(),
-      },
-    });
-
-    // CRITICAL: Create OpportunityAssessment for each listing, representing
-    // that all were "seen" in this run
-    await db.opportunityAssessment.create({
-      data: {
-        tenantId,
-        userId,
-        jobListingId: listing1.id,
-        searchRunId: searchRun.id,
-        overallGateStatus: 'eligible',
-      },
-    });
-
-    await db.opportunityAssessment.create({
-      data: {
-        tenantId,
-        userId,
-        jobListingId: listing2.id,
-        searchRunId: searchRun.id,
-        overallGateStatus: 'blocked',
-      },
-    });
-
-    await db.opportunityAssessment.create({
-      data: {
-        tenantId,
-        userId,
-        jobListingId: listing3.id,
-        searchRunId: searchRun.id,
-        overallGateStatus: 'needs-review',
-      },
-    });
-
-    // Verify all 3 assessments exist
-    const assessments = await db.opportunityAssessment.findMany({
-      where: { searchRunId: searchRun.id },
-    });
-    expect(assessments.length).toBe(3);
+    const listings = await db.jobListing.findMany({});
+    expect(listings.length).toBe(3);
   });
 
-  it('gate-blocked listing must still have factor scores', async () => {
-    const savedSearch = await db.savedSearch.create({
+  // -------------------------------------------------------------------
+  // c. BUG-2 REGRESSION: tenant already at quota
+  // -------------------------------------------------------------------
+  it('BUG-2 REGRESSION: a tenant already at their results_per_refresh quota gets zero processing and no usage increment', async () => {
+    await seedFreePlan(2);
+    await db.usageCounter.create({
+      data: {
+        tenantId,
+        metric: 'results_per_refresh',
+        periodStart: currentMonthStart(),
+        value: 2, // already at the limit of 2
+      },
+    });
+
+    await createSource('src-a', 'Source A');
+    const a = makeConnector('src-a', { raw: [job({ id: 'a-1' })] });
+    registerConnectors({ 'src-a': a.connector });
+
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+    });
+
+    // The pipeline must report the block clearly and process nothing.
+    expect(result.status).toBe('quota_exceeded');
+    expect(result.listingsRetrieved).toBe(0);
+    expect(result.listingsNew).toBe(0);
+
+    const run = await db.searchRun.findUniqueOrThrow({ where: { id: result.searchRunId } });
+    expect(run.status).toBe('quota_exceeded');
+
+    // No source was ever queried.
+    expect(a.searchFn).not.toHaveBeenCalled();
+
+    // Nothing was processed.
+    expect(await db.jobListing.count()).toBe(0);
+    expect(await db.opportunityAssessment.count()).toBe(0);
+
+    // Usage was NOT incremented further — still exactly the pre-seeded value.
+    const counter = await db.usageCounter.findUniqueOrThrow({
+      where: {
+        tenantId_metric_periodStart: {
+          tenantId,
+          metric: 'results_per_refresh',
+          periodStart: currentMonthStart(),
+        },
+      },
+    });
+    expect(counter.value).toBe(2);
+  });
+
+  // -------------------------------------------------------------------
+  // d. Gate-blocked listing still gets exactly 8 FactorScore rows
+  // -------------------------------------------------------------------
+  it('a listing that fails the location gate is still scored on all 8 dimensions', async () => {
+    await createSource('src-a', 'Source A');
+    const a = makeConnector('src-a', {
+      raw: [
+        job({
+          id: 'remote-1',
+          title: 'Remote Engineer',
+          location: 'Remote',
+          description: 'This is a fully remote position, work from anywhere.',
+        }),
+      ],
+    });
+    registerConnectors({ 'src-a': a.connector });
+
+    // User only accepts onsite roles — this listing is remote, so the
+    // location gate must FAIL, not 'unknown'.
+    await db.eligibilityDeclaration.create({
       data: {
         tenantId,
         userId,
-        name: 'Test',
-        mode: 'local',
-        criteria: { keywords: ['test'] },
-        refreshCadence: 'weekly',
+        type: 'locationLimit',
+        value: encodeLocationLimit({ allowedArrangements: ['onsite'], allowedCountries: [] }),
+        declaredAt: new Date(),
       },
     });
 
-    const searchRun = await db.searchRun.create({
-      data: {
-        tenantId,
-        savedSearchId: savedSearch.id,
-        startedAt: new Date(),
-        status: 'completed',
-      },
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
     });
 
-    const source = await db.source.findUniqueOrThrow({
-      where: { key: 'test-source' },
+    expect(result.status).toBe('completed');
+
+    const assessment = await db.opportunityAssessment.findFirstOrThrow({
+      where: { searchRunId: result.searchRunId },
+    });
+    expect(assessment.overallGateStatus).toBe('blocked');
+
+    const gateEvals = await db.gateEvaluation.findMany({ where: { assessmentId: assessment.id } });
+    const locationEval = gateEvals.find((g) => g.gateRuleKey === 'location');
+    expect(locationEval?.result).toBe('fail');
+    expect(gateEvals.length).toBe(7);
+
+    // CRITICAL: gate failure never stops scoring — all 8 dimensions still run.
+    const scores = await db.factorScore.findMany({ where: { assessmentId: assessment.id } });
+    expect(scores.length).toBe(8);
+  });
+
+  // -------------------------------------------------------------------
+  // e. Every source fails
+  // -------------------------------------------------------------------
+  it('a run where every source throws still completes with a full blind-spot coverage log, not a stuck run', async () => {
+    await createSource('src-a', 'Source A');
+    await createSource('src-b', 'Source B');
+
+    const a = makeConnector('src-a', { error: new Error('A is down') });
+    const b = makeConnector('src-b', { error: new Error('B is down') });
+    registerConnectors({ 'src-a': a.connector, 'src-b': b.connector });
+
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
     });
 
-    const listing = await db.jobListing.create({
-      data: {
-        dedupeKey: 'blocked-job',
-        canonicalSourceId: source.id,
-        title: 'Blocked Job',
-        companyName: 'Company',
-        lastSeenAt: new Date(),
-      },
-    });
+    // Never left stuck at 'running'.
+    expect(result.status).not.toBe('running');
+    expect(result.status).toBe('completed');
+    expect(result.listingsRetrieved).toBe(0);
 
-    const assessment = await db.opportunityAssessment.create({
-      data: {
-        tenantId,
-        userId,
-        jobListingId: listing.id,
-        searchRunId: searchRun.id,
-        overallGateStatus: 'blocked', // CRITICAL: blocked status
-      },
-    });
+    const logs = await db.coverageLog.findMany({ where: { searchRunId: result.searchRunId } });
+    expect(logs.length).toBe(1);
 
-    // Create gate evaluation showing failure
-    await db.gateEvaluation.create({
-      data: {
-        assessmentId: assessment.id,
-        gateRuleKey: 'work_authorization',
-        result: 'fail',
-        reason: 'Does not meet requirements',
-        evidenceRefs: undefined as any,
-      },
-    });
+    const log = logs[0];
+    expect(log.listingsRetrieved).toBe(0);
 
-    // CRITICAL: Even though gate failed, create factor scores
-    const dimensions = [
-      'skills_overlap',
-      'seniority_fit',
-      'compensation_fit',
-      'location_fit',
-      'industry_fit',
-      'company_stage_fit',
-      'recency',
-      'evidence_strength',
+    const blindSpots = (log.blindSpots as { spots: string[] }).spots;
+    expect(blindSpots.some((s) => s.includes('Source A'))).toBe(true);
+    expect(blindSpots.some((s) => s.includes('Source B'))).toBe(true);
+
+    const sourcesSearched = (log.sourcesSearched as { sources: unknown[] }).sources;
+    expect(sourcesSearched.length).toBe(0);
+  });
+
+  // -------------------------------------------------------------------
+  // f. Saturation rule (>80% duplicates)
+  // -------------------------------------------------------------------
+  it('saturationReached becomes true from real duplicate JobListing dedupe, not an abstract assertion', async () => {
+    // This pipeline queries each enabled source at most once per run (no
+    // internal multi-round loop per source), so the >80%-duplicate rule is
+    // proven across TWO sources within one run: whichever source is
+    // processed second collides on 9 of its 10 dedupeKeys with the first,
+    // crossing the 80% threshold — this is order-independent, since
+    // whichever of the two sources runs second is the one that sees the
+    // duplicates.
+    await createSource('src-a', 'Source A');
+    await createSource('src-b', 'Source B');
+
+    const shared = Array.from({ length: 9 }, (_, i) =>
+      job({ id: `shared-${i}`, title: `Shared Role ${i}`, company_name: `SharedCo ${i}`, location: 'Remote' })
+    );
+
+    const aItems = [
+      ...shared,
+      job({ id: 'a-unique', title: 'A Unique Role', company_name: 'A Unique Co', location: 'Remote' }),
+    ];
+    const bItems = [
+      // Same company/title/location as `shared` above -> identical dedupeKey.
+      ...shared.map((s) => ({ ...s, id: `b-${s.id}` })),
+      job({ id: 'b-unique', title: 'B Unique Role', company_name: 'B Unique Co', location: 'Remote' }),
     ];
 
-    for (const dimension of dimensions) {
-      await db.factorScore.create({
-        data: {
-          assessmentId: assessment.id,
-          dimension,
-          value: 50 + Math.random() * 30,
-          confidence: 'medium',
-          basis: 'inferred',
-          explanation: null,
-        },
-      });
-    }
+    const a = makeConnector('src-a', { raw: aItems });
+    const b = makeConnector('src-b', { raw: bItems });
+    registerConnectors({ 'src-a': a.connector, 'src-b': b.connector });
 
-    // Verify both gate evaluation AND factor scores exist
-    const fetched = await db.opportunityAssessment.findUnique({
-      where: { id: assessment.id },
-      include: { gateEvaluations: true, factorScores: true },
+    const result = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
     });
 
-    expect(fetched?.overallGateStatus).toBe('blocked');
-    expect(fetched?.gateEvaluations.length).toBeGreaterThan(0);
-    expect(fetched?.factorScores.length).toBe(8); // All 8 dimensions
+    expect(result.status).toBe('completed');
+    expect(result.saturationReached).toBe(true);
+
+    // 10 distinct dedupeKeys from source A + 1 new one unique to source B =
+    // 11 real JobListing rows. The 9 shared items from source B never reach
+    // upsertListing because they were already seen this run.
+    const listingCount = await db.jobListing.count();
+    expect(listingCount).toBe(11);
   });
 
-  it('assessment response has nested gateEvaluations and factorScores', async () => {
+  // -------------------------------------------------------------------
+  // g. markDisappeared — 2 CONSECUTIVE misses close a listing, 1 miss doesn't
+  // -------------------------------------------------------------------
+  it('markDisappeared closes a listing only after 2 CONSECUTIVE misses, not after 1', async () => {
+    await createSource('src-a', 'Source A');
+    const { connector, searchFn } = makeConnector('src-a', {});
+    registerConnectors({ 'src-a': connector });
+
     const savedSearch = await db.savedSearch.create({
       data: {
         tenantId,
         userId,
-        name: 'Test',
+        name: 'Persistent Search',
         mode: 'local',
-        criteria: { keywords: ['test'] },
+        criteria: { keywords: ['engineer'] },
         refreshCadence: 'weekly',
       },
     });
 
-    const searchRun = await db.searchRun.create({
-      data: {
-        tenantId,
-        savedSearchId: savedSearch.id,
-        startedAt: new Date(),
-        status: 'completed',
-      },
+    const persistentPayload = job({
+      id: 'persistent-1',
+      title: 'Persistent Role',
+      company_name: 'Persistent Co',
+      location: 'Remote',
     });
 
-    const source = await db.source.findUniqueOrThrow({
-      where: { key: 'test-source' },
+    // Run 1: present. Run 2: present. Run 3: absent. Run 4: absent.
+    searchFn.mockResolvedValueOnce({
+      raw: [persistentPayload],
+      meta: baseMeta(1),
+    });
+    searchFn.mockResolvedValueOnce({
+      raw: [persistentPayload],
+      meta: baseMeta(1),
+    });
+    searchFn.mockResolvedValueOnce({
+      raw: [],
+      meta: baseMeta(0),
+    });
+    searchFn.mockResolvedValueOnce({
+      raw: [],
+      meta: baseMeta(0),
     });
 
-    const listing = await db.jobListing.create({
-      data: {
-        dedupeKey: 'test-job',
-        canonicalSourceId: source.id,
-        title: 'Test Job',
-        companyName: 'Test Company',
-        lastSeenAt: new Date(),
-      },
+    const run1 = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+      savedSearchId: savedSearch.id,
+    });
+    const run2 = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+      savedSearchId: savedSearch.id,
+    });
+    const run3 = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+      savedSearchId: savedSearch.id,
     });
 
-    const assessment = await db.opportunityAssessment.create({
-      data: {
-        tenantId,
-        userId,
-        jobListingId: listing.id,
-        searchRunId: searchRun.id,
-        overallGateStatus: 'eligible',
-      },
+    // Same dedupeKey every run (present in 1 & 2, absent in 3) -> exactly
+    // one JobListing row exists throughout.
+    let listing = await db.jobListing.findFirstOrThrow();
+    // Only 1 miss so far (run3) — must NOT be closed yet.
+    expect(listing.closedAt).toBeNull();
+    void run1;
+    void run2;
+    void run3;
+
+    const run4 = await runSearch(tenantId, userId, {
+      keywords: ['engineer'],
+      mode: 'local',
+      savedSearchId: savedSearch.id,
     });
+    void run4;
 
-    // Create gate evaluations
-    await db.gateEvaluation.create({
-      data: {
-        assessmentId: assessment.id,
-        gateRuleKey: 'work_authorization',
-        result: 'pass',
-        reason: 'User is authorized',
-        evidenceRefs: undefined as any,
-      },
-    });
-
-    // Create factor scores
-    await db.factorScore.create({
-      data: {
-        assessmentId: assessment.id,
-        dimension: 'skills_overlap',
-        value: 75,
-        confidence: 'high',
-        basis: 'parsed',
-        explanation: 'Good match',
-      },
-    });
-
-    await db.factorScore.create({
-      data: {
-        assessmentId: assessment.id,
-        dimension: 'seniority_fit',
-        value: 60,
-        confidence: 'medium',
-        basis: 'inferred',
-        explanation: null,
-      },
-    });
-
-    // Fetch with joins
-    const fetched = await db.opportunityAssessment.findUnique({
-      where: { id: assessment.id },
-      include: { gateEvaluations: true, factorScores: true },
-    });
-
-    // Build response shape
-    expect(fetched?.id).toBeDefined();
-    expect(fetched?.jobListingId).toBe(listing.id);
-    expect(fetched?.searchRunId).toBe(searchRun.id);
-    expect(fetched?.overallGateStatus).toBe('eligible');
-
-    // Nested arrays
-    expect(Array.isArray(fetched?.gateEvaluations)).toBe(true);
-    expect(Array.isArray(fetched?.factorScores)).toBe(true);
-    expect(fetched?.gateEvaluations.length).toBe(1);
-    expect(fetched?.factorScores.length).toBe(2);
-
-    // Each gate evaluation has required fields
-    const gate = fetched?.gateEvaluations[0];
-    expect(gate?.gateRuleKey).toBeDefined();
-    expect(gate?.result).toBeDefined();
-    expect(gate?.reason).toBeDefined();
-
-    // Each factor score has required fields
-    const score = fetched?.factorScores[0];
-    expect(score?.dimension).toBeDefined();
-    expect(score?.value).toBeDefined();
-    expect(score?.confidence).toBeDefined();
-    expect(score?.basis).toBeDefined();
+    listing = await db.jobListing.findUniqueOrThrow({ where: { id: listing.id } });
+    // 2 CONSECUTIVE misses (run3 and run4) — must now be closed.
+    expect(listing.closedAt).not.toBeNull();
   });
 });
+
+function baseMeta(itemsReturned: number): FetchMeta {
+  return {
+    queriesIssued: 1,
+    itemsReturned,
+    rateLimited: false,
+    truncated: false,
+    fetchedAt: new Date().toISOString(),
+    blindSpots: [],
+  };
+}

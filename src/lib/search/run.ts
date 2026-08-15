@@ -30,6 +30,7 @@ import { evaluateAll, persistEvaluations } from '@/lib/gates';
 import { scoreAll, persistScores } from '@/lib/scoring';
 import { writeCoverageLog } from '@/lib/coverage';
 import { checkQuota, incrementUsage } from '@/lib/usage';
+import type { QuotaCheck } from '@/lib/types';
 
 export interface SearchRunResult {
   searchRunId: string;
@@ -37,6 +38,20 @@ export interface SearchRunResult {
   listingsRetrieved: number;
   listingsNew: number;
   saturationReached: boolean;
+}
+
+/**
+ * Thrown when a tenant is already at or over their results_per_refresh quota.
+ * Caught by runSearch() so the SearchRun is marked with a distinct
+ * 'quota_exceeded' status instead of 'failed', and no source is ever queried.
+ */
+export class QuotaExceededError extends Error {
+  constructor(public readonly quota: QuotaCheck) {
+    super(
+      `results_per_refresh quota exceeded: used ${quota.used} of ${quota.limit}`
+    );
+    this.name = 'QuotaExceededError';
+  }
 }
 
 export interface SearchRunParams {
@@ -120,6 +135,29 @@ export async function runSearch(
       saturationReached: result.saturationReached,
     };
   } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      // A blocked tenant is not a pipeline failure: mark a distinct status,
+      // record zero results, and never touch usage or sources.
+      await database.searchRun.update({
+        where: { id: searchRun.id },
+        data: {
+          status: 'quota_exceeded',
+          finishedAt: new Date(),
+          listingsRetrieved: 0,
+          listingsNew: 0,
+          saturationReached: false,
+        },
+      });
+
+      return {
+        searchRunId: searchRun.id,
+        status: 'quota_exceeded',
+        listingsRetrieved: 0,
+        listingsNew: 0,
+        saturationReached: false,
+      };
+    }
+
     // Mark as failed rather than leaving it stuck at 'running'
     await database.searchRun.update({
       where: { id: searchRun.id },
@@ -152,12 +190,28 @@ async function runSearchPipeline(
   let saturationReached = false;
   const seenDedupeKeys = new Set<string>();
   const seenListingIds = new Set<string>();
-  const allCoverageResults: Array<{
+  type CoverageResult = {
     sourceKey: string;
     sourceDisplayName: string;
     authBasis: 'public-api' | 'api-key' | 'partner-agreement';
     meta: FetchMeta | null;
-  }> = [];
+  };
+  // Keyed by source.key rather than appended-to-and-patched-by-index, so a
+  // source's own success/failure can never be attributed to a different
+  // source (see run.ts history: an array-index patch here used to clobber
+  // whichever source happened to be last, silently losing coverage data).
+  const coverageBySource = new Map<string, CoverageResult>();
+
+  // Check quota BEFORE doing any other work. A blocked tenant must not
+  // trigger a single source query or touch a single listing.
+  const quotaCheck = await checkQuota(tenantId, 'results_per_refresh');
+  if (!quotaCheck.allowed) {
+    throw new QuotaExceededError(quotaCheck);
+  }
+  let resultsLimit = quotaCheck.limit;
+  if (resultsLimit === Infinity) {
+    resultsLimit = 1000; // Reasonable default for unlimited plans
+  }
 
   // Get user's declarations and evidence for gating
   const declarations = await database.eligibilityDeclaration.findMany({
@@ -167,13 +221,6 @@ async function runSearchPipeline(
   const evidence = await database.evidenceItem.findMany({
     where: { tenantId, userId },
   });
-
-  // Check quota before issuing any queries
-  const quotaCheck = await checkQuota(tenantId, 'results_per_refresh');
-  let resultsLimit = quotaCheck.allowed ? quotaCheck.limit : quotaCheck.used;
-  if (resultsLimit === Infinity) {
-    resultsLimit = 1000; // Reasonable default for unlimited plans
-  }
 
   // Get enabled sources from the database
   const sources = await database.source.findMany({
@@ -186,6 +233,17 @@ async function runSearchPipeline(
 
   // Query each source
   for (const source of sources) {
+    // Seed a failure-shaped placeholder for this source BEFORE calling
+    // connector.search(). If search() throws, this placeholder is already
+    // correctly attributed to this source's key — no index-based patching
+    // that could touch a different source's entry.
+    coverageBySource.set(source.key, {
+      sourceKey: source.key,
+      sourceDisplayName: source.displayName,
+      authBasis: source.authBasis as 'public-api' | 'api-key' | 'partner-agreement',
+      meta: null,
+    });
+
     try {
       const connector = getConnector(source.key);
       const query: ConnectorQuery = {
@@ -196,7 +254,8 @@ async function runSearchPipeline(
       };
 
       const { raw, meta } = await connector.search(query);
-      allCoverageResults.push({
+      // Success: replace this source's own placeholder with real meta.
+      coverageBySource.set(source.key, {
         sourceKey: source.key,
         sourceDisplayName: source.displayName,
         authBasis: source.authBasis as 'public-api' | 'api-key' | 'partner-agreement',
@@ -336,27 +395,36 @@ async function runSearchPipeline(
         break;
       }
     } catch (sourceError) {
-      // Record as blind spot and continue with next source
-      allCoverageResults[allCoverageResults.length - 1] = {
-        sourceKey: source.key,
-        sourceDisplayName: source.displayName,
-        authBasis: source.authBasis as 'public-api' | 'api-key' | 'partner-agreement',
-        meta: null, // Indicate failure
-      };
+      // This source's placeholder (meta: null, seeded above under its own
+      // key) already correctly records the failure — nothing to patch.
       console.error(`Error querying ${source.key}:`, sourceError);
       continue;
     }
   }
 
+  const allCoverageResults: Array<{
+    sourceKey: string;
+    sourceDisplayName: string;
+    authBasis: 'public-api' | 'api-key' | 'partner-agreement';
+    meta: FetchMeta | null;
+  }> = sources.map((source) => coverageBySource.get(source.key)!);
+
   // Saturation rule is checked after each source's batch above
 
-  // Mark disappeared listings
+  // Mark disappeared listings. Exclude the CURRENT run by id, not by a
+  // "created more than N seconds ago" time window — a time window
+  // incorrectly excludes genuinely-previous runs created in quick
+  // succession (e.g. a fast test suite, or back-to-back manual refreshes),
+  // and conceptually it's excluding the wrong thing: we want "not this run",
+  // not "not recent".
+  const currentRun = await database.searchRun.findUniqueOrThrow({
+    where: { id: searchRunId },
+  });
+
   const previousRuns = await database.searchRun.findMany({
     where: {
-      savedSearchId: (await database.searchRun.findUniqueOrThrow({
-        where: { id: searchRunId },
-      })).savedSearchId,
-      createdAt: { lt: new Date(Date.now() - 60000) }, // Find older runs
+      savedSearchId: currentRun.savedSearchId,
+      id: { not: searchRunId },
     },
     orderBy: { startedAt: 'desc' },
     take: 2, // Previous 2 runs
