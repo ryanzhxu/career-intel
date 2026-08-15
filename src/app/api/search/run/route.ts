@@ -39,6 +39,17 @@ export async function POST(request: Request) {
       );
     }
 
+    // runSearch() catches QuotaExceededError internally rather than throwing
+    // it, and reports it as a normal SearchRunResult with a distinct status —
+    // see the comment on QuotaExceededError in src/lib/search/run.ts. So the
+    // block check happens on the result here, not in the catch block below.
+    if (result.status === 'quota_exceeded') {
+      return NextResponse.json(
+        { ...result, error: 'Results-per-refresh quota exceeded for this plan' },
+        { status: 429 }
+      );
+    }
+
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof UnauthorizedError) {
