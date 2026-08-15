@@ -12,7 +12,7 @@ function createStripeClient(): Stripe {
     // During build or when key is not set, create a dummy that won't be used
     // This allows the module to load without throwing, but functions will fail
     // if actually called without a real key.
-    return new Stripe('pk_test_dummy');
+    return new Stripe('sk_test_dummy_unset');
   }
   return new Stripe(key);
 }

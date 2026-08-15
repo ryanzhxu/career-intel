@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '@/lib/db';
 import {
   handleWebhookEvent,
@@ -55,8 +55,14 @@ describe('Stripe Integration', () => {
   let mockStripeInstance: any;
 
   beforeEach(async () => {
+    // Set up Stripe webhook secret for tests
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
+
     // Get the mock instance from the Stripe mock
     mockStripeInstance = (Stripe as any).__mockInstance__;
+
+    // Reset all mocks
+    vi.clearAllMocks();
 
     // Clean up database
     await db.subscription.deleteMany({});
@@ -130,10 +136,15 @@ describe('Stripe Integration', () => {
 
   describe('checkout.session.completed', () => {
     it('creates a Subscription with status active and correct planKey/term', async () => {
-      const checkoutSession: Partial<Stripe.Checkout.Session> = {
-        id: 'cs_test_123',
-        customer: 'cus_test_123',
-        subscription: 'sub_test_123',
+      const checkoutSessionId = 'cs_test_123';
+      const customerId = 'cus_test_123';
+      const subscriptionId = 'sub_test_123';
+      const eventId = 'evt_checkout_123';
+
+      const checkoutSession: any = {
+        id: checkoutSessionId,
+        customer: customerId,
+        subscription: subscriptionId,
         metadata: {
           tenantId,
           priceId,
@@ -141,46 +152,26 @@ describe('Stripe Integration', () => {
       };
 
       const stripeSubscription: any = {
-        id: 'sub_test_123',
+        id: subscriptionId,
         current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
       };
 
-      // Set up mocks
+      const event: any = {
+        id: eventId,
+        type: 'checkout.session.completed',
+        data: {
+          object: checkoutSession,
+        },
+      };
+
+      // Mock the Stripe API calls
       mockStripeInstance.subscriptions.retrieve.mockResolvedValue(stripeSubscription);
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
 
-      // Simulate what would happen in the webhook handler
-      const price = await db.price.findUnique({
-        where: { id: priceId },
-        include: { plan: true },
-      });
+      // Call the real webhook handler
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
 
-      if (!price) throw new Error('Price not found');
-
-      const currentPeriodEnd = new Date(
-        (stripeSubscription.current_period_end) * 1000
-      );
-
-      await db.subscription.upsert({
-        where: { tenantId },
-        update: {
-          planKey: price.plan.key,
-          term: price.term,
-          status: 'active',
-          currentPeriodEnd,
-          stripeCustomerId: checkoutSession.customer as string,
-          stripeSubscriptionId: checkoutSession.subscription as string,
-        },
-        create: {
-          tenantId,
-          planKey: price.plan.key,
-          term: price.term,
-          status: 'active',
-          currentPeriodEnd,
-          stripeCustomerId: checkoutSession.customer as string,
-          stripeSubscriptionId: checkoutSession.subscription as string,
-        },
-      });
-
+      // Verify the subscription was created
       const subscription = await db.subscription.findUnique({
         where: { tenantId },
       });
@@ -189,13 +180,16 @@ describe('Stripe Integration', () => {
       expect(subscription?.planKey).toBe('focus');
       expect(subscription?.term).toBe('month');
       expect(subscription?.status).toBe('active');
-      expect(subscription?.stripeCustomerId).toBe('cus_test_123');
-      expect(subscription?.stripeSubscriptionId).toBe('sub_test_123');
+      expect(subscription?.stripeCustomerId).toBe(customerId);
+      expect(subscription?.stripeSubscriptionId).toBe(subscriptionId);
     });
   });
 
   describe('customer.subscription.deleted', () => {
     it('causes getEntitlements to return free-tier entitlements', async () => {
+      const subscriptionId = 'sub_test_deleted';
+      const eventId = 'evt_deleted_123';
+
       // Create a subscription first
       await db.subscription.create({
         data: {
@@ -205,7 +199,7 @@ describe('Stripe Integration', () => {
           status: 'active',
           currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           stripeCustomerId: 'cus_test_123',
-          stripeSubscriptionId: 'sub_test_123',
+          stripeSubscriptionId: subscriptionId,
         },
       });
 
@@ -213,13 +207,27 @@ describe('Stripe Integration', () => {
       let entitlements = await getEntitlements(tenantId);
       expect(entitlements.planKey).toBe('focus');
 
-      // Simulate customer.subscription.deleted by updating status to canceled
-      await db.subscription.update({
-        where: { tenantId },
-        data: { status: 'canceled' },
-      });
+      // Build a subscription.deleted event
+      const deletedSubscription: any = {
+        id: subscriptionId,
+        status: 'canceled',
+      };
 
-      // Verify it falls back to free
+      const event: any = {
+        id: eventId,
+        type: 'customer.subscription.deleted',
+        data: {
+          object: deletedSubscription,
+        },
+      };
+
+      // Mock the webhook event
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
+
+      // Call the real webhook handler
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
+
+      // Verify it falls back to free (call the real getEntitlements)
       entitlements = await getEntitlements(tenantId);
       expect(entitlements.planKey).toBe('free');
       expect(entitlements.maxSavedSearches).toBe(1);
@@ -228,6 +236,9 @@ describe('Stripe Integration', () => {
 
   describe('invoice.payment_failed', () => {
     it('does NOT delete any Subscription row, only changes status', async () => {
+      const subscriptionId = 'sub_test_payment_failed';
+      const eventId = 'evt_payment_failed_123';
+
       // Create a subscription
       await db.subscription.create({
         data: {
@@ -237,7 +248,7 @@ describe('Stripe Integration', () => {
           status: 'active',
           currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           stripeCustomerId: 'cus_test_123',
-          stripeSubscriptionId: 'sub_test_123',
+          stripeSubscriptionId: subscriptionId,
         },
       });
 
@@ -245,17 +256,31 @@ describe('Stripe Integration', () => {
       const countBefore = await db.subscription.count();
       expect(countBefore).toBe(1);
 
-      // Simulate payment_failed by updating status to past_due
-      await db.subscription.update({
-        where: { tenantId },
-        data: { status: 'past_due' },
-      });
+      // Build an invoice.payment_failed event
+      const failedInvoice: any = {
+        id: 'inv_test_123',
+        subscription: subscriptionId,
+      };
 
-      // Count rows after - should be the same
+      const event: any = {
+        id: eventId,
+        type: 'invoice.payment_failed',
+        data: {
+          object: failedInvoice,
+        },
+      };
+
+      // Mock the webhook event
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
+
+      // Call the real webhook handler
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
+
+      // Count rows after - should be the same (no deletion)
       const countAfter = await db.subscription.count();
       expect(countAfter).toBe(countBefore);
 
-      // Verify the row still exists
+      // Verify the row still exists and has been updated to past_due
       const subscription = await db.subscription.findUnique({
         where: { tenantId },
       });
@@ -266,10 +291,15 @@ describe('Stripe Integration', () => {
 
   describe('Webhook idempotency', () => {
     it('processing the same event.id twice does not create duplicate Subscription', async () => {
+      const checkoutSessionId = 'cs_test_456';
+      const customerId = 'cus_test_456';
+      const subscriptionId = 'sub_test_456';
+      const eventId = 'evt_idempotent_123'; // Same event ID for both calls
+
       const checkoutSession: any = {
-        id: 'cs_test_456',
-        customer: 'cus_test_456',
-        subscription: 'sub_test_456',
+        id: checkoutSessionId,
+        customer: customerId,
+        subscription: subscriptionId,
         metadata: {
           tenantId,
           priceId,
@@ -277,74 +307,33 @@ describe('Stripe Integration', () => {
       };
 
       const stripeSubscription: any = {
-        id: 'sub_test_456',
+        id: subscriptionId,
         current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
       };
 
-      // Simulate first checkout completion
-      const price = await db.price.findUnique({
-        where: { id: priceId },
-        include: { plan: true },
-      });
-
-      if (!price) throw new Error('Price not found');
-
-      const currentPeriodEnd = new Date(
-        (stripeSubscription.current_period_end as number) * 1000
-      );
-
-      await db.subscription.upsert({
-        where: { tenantId },
-        update: {
-          planKey: price.plan.key,
-          term: price.term,
-          status: 'active',
-          currentPeriodEnd,
-          stripeCustomerId: checkoutSession.customer as string,
-          stripeSubscriptionId: checkoutSession.subscription as string,
+      const event: any = {
+        id: eventId,
+        type: 'checkout.session.completed',
+        data: {
+          object: checkoutSession,
         },
-        create: {
-          tenantId,
-          planKey: price.plan.key,
-          term: price.term,
-          status: 'active',
-          currentPeriodEnd,
-          stripeCustomerId: checkoutSession.customer as string,
-          stripeSubscriptionId: checkoutSession.subscription as string,
-        },
-      });
+      };
+
+      // Mock the Stripe API calls
+      mockStripeInstance.subscriptions.retrieve.mockResolvedValue(stripeSubscription);
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
+
+      // Call the real webhook handler FIRST TIME
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
 
       const countAfterFirst = await db.subscription.count({
         where: { tenantId },
       });
       expect(countAfterFirst).toBe(1);
 
-      // Simulate second checkout completion with the same stripeSubscriptionId
-      // This should be idempotent: check if already exists and skip
-      const existing = await db.subscription.findFirst({
-        where: {
-          tenantId,
-          stripeSubscriptionId: checkoutSession.subscription as string,
-        },
-      });
-
-      if (existing) {
-        // Already processed, skip
-        // (in real code, the handler would return early)
-      } else {
-        // Not yet processed, create
-        await db.subscription.create({
-          data: {
-            tenantId,
-            planKey: price!.plan.key,
-            term: price!.term,
-            status: 'active',
-            currentPeriodEnd,
-            stripeCustomerId: checkoutSession.customer as string,
-            stripeSubscriptionId: checkoutSession.subscription as string,
-          },
-        });
-      }
+      // Call the real webhook handler SECOND TIME with the same event
+      // This should be idempotent: no duplicate created
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
 
       const countAfterSecond = await db.subscription.count({
         where: { tenantId },
