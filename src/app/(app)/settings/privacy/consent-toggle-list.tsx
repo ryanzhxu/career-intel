@@ -6,7 +6,7 @@ import { CONSENT_SCOPES } from '@/lib/types';
 import type { ConsentScope } from '@/lib/types';
 
 interface ConsentToggleListProps {
-  initialState: Record<string, boolean>;
+  consentData: Record<string, { granted: boolean; grantedAt?: Date; revokedAt?: Date | null }>;
 }
 
 // Plain-language descriptions for each consent scope
@@ -33,8 +33,27 @@ const SCOPE_DESCRIPTIONS: Record<ConsentScope, { label: string; description: str
   },
 };
 
-export function ConsentToggleList({ initialState }: ConsentToggleListProps) {
-  const [state, setState] = useState<Record<string, boolean>>(initialState);
+function formatDate(date: Date | undefined): string {
+  if (!date) return '';
+  return new Date(date).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function ConsentToggleList({ consentData }: ConsentToggleListProps) {
+  const [state, setState] = useState<Record<string, boolean>>(
+    Object.entries(consentData).reduce(
+      (acc, [scope, data]) => ({
+        ...acc,
+        [scope]: data.granted,
+      }),
+      {}
+    )
+  );
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +97,7 @@ export function ConsentToggleList({ initialState }: ConsentToggleListProps) {
         const desc = SCOPE_DESCRIPTIONS[scope];
         const isGranted = state[scope] || false;
         const isLoading = loading === scope;
+        const scopeData = consentData[scope];
 
         return (
           <div key={scope} className="flex items-start justify-between py-4 border-b last:border-b-0">
@@ -86,6 +106,14 @@ export function ConsentToggleList({ initialState }: ConsentToggleListProps) {
                 <h3 className="font-medium text-sm">{desc.label}</h3>
               </div>
               <p className="text-xs text-muted-foreground mt-1">{desc.description}</p>
+              {scopeData.grantedAt && (
+                <p className="text-xs text-muted-foreground mt-2">
+                  {isGranted
+                    ? `Granted on ${formatDate(scopeData.grantedAt)}`
+                    : `Last granted on ${formatDate(scopeData.grantedAt)}`}
+                  {scopeData.revokedAt && `, revoked on ${formatDate(scopeData.revokedAt)}`}
+                </p>
+              )}
             </div>
             <Switch
               checked={isGranted}

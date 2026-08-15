@@ -15,17 +15,21 @@ export default async function PrivacyPage() {
   // Fetch current consent state from the database
   const consentRecords = await listConsents(tenantId, userId);
 
-  // Create a map of scope -> consent state
+  // Create a map of scope -> consent state with dates
   const consentMap = new Map<string, { grantedAt: Date; revokedAt: Date | null }>();
   for (const record of consentRecords) {
     consentMap.set(record.scope, { grantedAt: record.grantedAt, revokedAt: record.revokedAt });
   }
 
-  // Determine the current state of each scope (granted or revoked)
-  const consentState: Record<string, boolean> = {};
+  // Build consent data including dates for each scope
+  const consentData: Record<string, { granted: boolean; grantedAt?: Date; revokedAt?: Date | null }> = {};
   for (const scope of CONSENT_SCOPES) {
     const record = consentMap.get(scope);
-    consentState[scope] = record ? record.revokedAt === null : false;
+    consentData[scope] = {
+      granted: record ? record.revokedAt === null : false,
+      grantedAt: record?.grantedAt,
+      revokedAt: record?.revokedAt,
+    };
   }
 
   // Get user email for the delete confirmation
@@ -47,7 +51,7 @@ export default async function PrivacyPage() {
           <p className="text-sm text-muted-foreground mb-6">
             You control how your data is used. Toggle each option below to grant or revoke consent.
           </p>
-          <ConsentToggleList initialState={consentState} />
+          <ConsentToggleList consentData={consentData} />
         </Card>
 
         {/* Data Export Section */}
