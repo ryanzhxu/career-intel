@@ -20,6 +20,12 @@ const listingSummarySchema = z.object({
   countryCode: z.string().nullable(),
   postedAt: z.string().nullable(),
   lastSeenAt: z.string(),
+  // True when title/companyName (and, on the detail response,
+  // descriptionText/applyUrl) have been replaced with a placeholder because
+  // this is an exceptional match the caller's plan doesn't unlock. Real data
+  // is never sent to a client that isn't entitled to see it — masking never
+  // happens only in the UI. See CONTRACT-CHANGES.md.
+  masked: z.boolean(),
 });
 
 export const ListingsResponseSchema = z.object({

@@ -44,5 +44,6 @@ export async function getEntitlements(tenantId: string): Promise<EntitlementSet>
     maxTrackedOpportunities: features.trackedItems,
     dualLaneSearch: features.modes?.includes('dual') ?? false,
     documentGeneration: features.documentProvenance ?? false,
+    seeTopMatchesUnblurred: planKey !== 'free',
   };
 }

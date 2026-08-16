@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Sparkles } from 'lucide-react';
 import { ListingsResponseSchema, type ListingsResponse } from '@/lib/contracts/listings';
 
 const PAGE_SIZE = 20;
@@ -209,25 +210,49 @@ export function OpportunitiesTable({
                 </TableCell>
               </TableRow>
             )}
-            {data?.items.map((item) => (
-              <TableRow key={item.id} className="h-table-row-height">
-                <TableCell className="font-medium">
-                  <Link
-                    href={`/opportunities/${item.id}${searchRunId ? `?searchRunId=${encodeURIComponent(searchRunId)}` : ''}`}
-                    className="hover:underline"
-                  >
-                    {item.title}
-                  </Link>
-                </TableCell>
-                <TableCell>{item.companyName}</TableCell>
-                <TableCell>{item.locationText ?? '—'}</TableCell>
-                <TableCell>{item.countryCode ?? '—'}</TableCell>
-                <TableCell>
-                  {item.postedAt ? new Date(item.postedAt).toLocaleDateString() : '—'}
-                </TableCell>
-                <TableCell>{new Date(item.lastSeenAt).toLocaleDateString()}</TableCell>
-              </TableRow>
-            ))}
+            {data?.items.map((item) =>
+              item.masked ? (
+                <TableRow key={item.id} className="h-table-row-height bg-muted/40">
+                  <TableCell className="font-medium">
+                    <span className="select-none blur-[3px]" aria-hidden="true">
+                      {item.title}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="select-none blur-[3px]" aria-hidden="true">
+                      {item.companyName}
+                    </span>
+                  </TableCell>
+                  <TableCell colSpan={4}>
+                    <Link
+                      href="/settings"
+                      className="inline-flex items-center gap-1 text-small font-medium text-primary hover:underline"
+                    >
+                      <Sparkles className="size-3.5" />
+                      Exceptional match — upgrade to view
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                <TableRow key={item.id} className="h-table-row-height">
+                  <TableCell className="font-medium">
+                    <Link
+                      href={`/opportunities/${item.id}${searchRunId ? `?searchRunId=${encodeURIComponent(searchRunId)}` : ''}`}
+                      className="hover:underline"
+                    >
+                      {item.title}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{item.companyName}</TableCell>
+                  <TableCell>{item.locationText ?? '—'}</TableCell>
+                  <TableCell>{item.countryCode ?? '—'}</TableCell>
+                  <TableCell>
+                    {item.postedAt ? new Date(item.postedAt).toLocaleDateString() : '—'}
+                  </TableCell>
+                  <TableCell>{new Date(item.lastSeenAt).toLocaleDateString()}</TableCell>
+                </TableRow>
+              )
+            )}
           </TableBody>
         </Table>
       </div>

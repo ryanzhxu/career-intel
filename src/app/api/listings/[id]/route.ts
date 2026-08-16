@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { ListingResponseSchema } from '@/lib/contracts/listings';
 import { requireTenant, UnauthorizedError } from '@/lib/tenant';
 import { db } from '@/lib/db';
+import { getEntitlements } from '@/lib/entitlements';
+import { isExceptionalMatch } from '@/lib/matching/teaser';
+
+const MASKED_TITLE = 'Exceptional match — upgrade to view';
+const MASKED_COMPANY = 'Upgrade to view';
 
 export async function GET(
   _request: Request,
@@ -27,30 +32,48 @@ export async function GET(
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }
 
-    // Verify tenant access: user must have an assessment for this listing
+    // Verify tenant access: user must have an assessment for this listing.
+    // Most recent first, same convention as findAssessmentId — a listing can
+    // have more than one assessment across different search runs.
     const assessment = await db.opportunityAssessment.findFirst({
       where: {
         jobListingId: id,
         tenantId,
       },
+      include: { factorScores: true },
+      orderBy: { createdAt: 'desc' },
     });
 
     if (!assessment) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
+    // Same masking rule as GET /api/listings — if the list would have masked
+    // this listing for this tenant's plan, the detail endpoint must too, or
+    // the list's masking is trivially bypassed by fetching the (still real)
+    // id directly. Defaults to masking if entitlements can't be resolved —
+    // see the matching comment in the /api/listings route.
+    let seeTopMatchesUnblurred = false;
+    try {
+      seeTopMatchesUnblurred = (await getEntitlements(tenantId)).seeTopMatchesUnblurred;
+    } catch {
+      seeTopMatchesUnblurred = false;
+    }
+    const masked = !seeTopMatchesUnblurred && isExceptionalMatch(assessment);
+
     // Build response
     const response = {
       id: listing.id,
-      title: listing.title,
-      companyName: listing.companyName,
+      title: masked ? MASKED_TITLE : listing.title,
+      companyName: masked ? MASKED_COMPANY : listing.companyName,
       locationText: listing.locationText,
       countryCode: listing.countryCode,
       postedAt: listing.postedAt?.toISOString() ?? null,
       lastSeenAt: listing.lastSeenAt.toISOString(),
-      descriptionText: listing.descriptionText,
-      applyUrl: listing.applyUrl,
+      descriptionText: masked ? null : listing.descriptionText,
+      applyUrl: masked ? null : listing.applyUrl,
       closedAt: listing.closedAt?.toISOString() ?? null,
+      masked,
     };
 
     // Validate response shape

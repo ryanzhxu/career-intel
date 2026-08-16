@@ -52,6 +52,7 @@ describe('opportunities list + detail — real data, real routes, real component
     await db.searchRun.deleteMany({});
     await db.savedSearch.deleteMany({});
     await db.gateRule.deleteMany({});
+    await db.subscription.deleteMany({});
     await db.user.deleteMany({});
     await db.source.deleteMany({});
     await db.tenant.deleteMany({});
@@ -314,5 +315,113 @@ describe('opportunities list + detail — real data, real routes, real component
     );
     expect(declaredMarkup).not.toContain('Not stated');
     expect(declaredMarkup.toLowerCase()).toContain('confidence');
+  });
+
+  it('masks title/companyName server-side (not just in the UI) for an exceptional match on a free plan, and does not mask on a paid plan', async () => {
+    await db.plan.upsert({
+      where: { key: 'free' },
+      update: {},
+      create: { key: 'free', displayName: 'Scan', features: {} },
+    });
+    await db.plan.upsert({
+      where: { key: 'focus' },
+      update: {},
+      create: { key: 'focus', displayName: 'Focus', features: {} },
+    });
+
+    const paidTenant = await db.tenant.create({ data: { name: 'Paid Tenant' } });
+    const paidUser = await db.user.create({ data: { tenantId: paidTenant.id, email: 'paid@example.com' } });
+    await db.subscription.create({
+      data: { tenantId: paidTenant.id, planKey: 'focus', term: 'month', status: 'active' },
+    });
+    const paidSavedSearch = await db.savedSearch.create({
+      data: { tenantId: paidTenant.id, userId: paidUser.id, name: 'Paid', mode: 'local', criteria: {}, refreshCadence: 'weekly' },
+    });
+
+    const listing = await db.jobListing.create({
+      data: {
+        dedupeKey: 'job-exceptional-match',
+        canonicalSourceId: sourceId,
+        title: 'Staff Engineer',
+        companyName: 'Acme Corp',
+        lastSeenAt: new Date(),
+      },
+    });
+
+    // An "exceptional match" per the real rule (src/lib/matching/teaser.ts):
+    // overallGateStatus 'eligible' plus at least 4 high-confidence FactorScore
+    // rows. One assessment per tenant on the same real listing.
+    async function createExceptionalAssessment(forTenantId: string, forUserId: string, searchRunId: string) {
+      const assessment = await db.opportunityAssessment.create({
+        data: { tenantId: forTenantId, userId: forUserId, jobListingId: listing.id, searchRunId, overallGateStatus: 'eligible' },
+      });
+      for (let i = 0; i < 4; i++) {
+        await db.factorScore.create({
+          data: { assessmentId: assessment.id, dimension: `dimension_${i}`, value: 1, confidence: 'high', basis: 'declared' },
+        });
+      }
+      return assessment;
+    }
+
+    const freeSearchRun = await db.searchRun.create({
+      data: { tenantId, savedSearchId, startedAt: new Date(), status: 'completed' },
+    });
+    await createExceptionalAssessment(tenantId, userId, freeSearchRun.id);
+
+    const paidSearchRun = await db.searchRun.create({
+      data: { tenantId: paidTenant.id, savedSearchId: paidSavedSearch.id, startedAt: new Date(), status: 'completed' },
+    });
+    await createExceptionalAssessment(paidTenant.id, paidUser.id, paidSearchRun.id);
+
+    // Free tenant (no Subscription row -> getEntitlements falls back to
+    // 'free' -> seeTopMatchesUnblurred: false): both routes must mask.
+    vi.mocked(requireTenant).mockResolvedValue({ tenantId, userId });
+
+    const freeListRes = ListingsResponseSchema.parse(
+      await (await listingsGET(new Request('http://localhost/api/listings?page=1&pageSize=20'))).json()
+    );
+    const freeItem = freeListRes.items.find((item) => item.id === listing.id)!;
+    expect(freeItem.masked).toBe(true);
+    expect(freeItem.title).not.toBe('Staff Engineer');
+    expect(freeItem.companyName).not.toBe('Acme Corp');
+    // The real title/company must not be present anywhere in the raw JSON —
+    // this is the assertion that would have caught a CSS-only-blur mistake.
+    expect(JSON.stringify(freeListRes)).not.toContain('Staff Engineer');
+    expect(JSON.stringify(freeListRes)).not.toContain('Acme Corp');
+
+    const freeDetailRes = ListingResponseSchema.parse(
+      await (
+        await listingByIdGET(
+          new Request(`http://localhost/api/listings/${listing.id}`),
+          { params: Promise.resolve({ id: listing.id }) }
+        )
+      ).json()
+    );
+    expect(freeDetailRes.masked).toBe(true);
+    expect(freeDetailRes.title).not.toBe('Staff Engineer');
+    expect(freeDetailRes.companyName).not.toBe('Acme Corp');
+    expect(freeDetailRes.descriptionText).toBeNull();
+
+    // Paid tenant, same real listing: fully unmasked on both routes.
+    vi.mocked(requireTenant).mockResolvedValue({ tenantId: paidTenant.id, userId: paidUser.id });
+
+    const paidListRes = ListingsResponseSchema.parse(
+      await (await listingsGET(new Request('http://localhost/api/listings?page=1&pageSize=20'))).json()
+    );
+    const paidItem = paidListRes.items.find((item) => item.id === listing.id)!;
+    expect(paidItem.masked).toBe(false);
+    expect(paidItem.title).toBe('Staff Engineer');
+    expect(paidItem.companyName).toBe('Acme Corp');
+
+    const paidDetailRes = ListingResponseSchema.parse(
+      await (
+        await listingByIdGET(
+          new Request(`http://localhost/api/listings/${listing.id}`),
+          { params: Promise.resolve({ id: listing.id }) }
+        )
+      ).json()
+    );
+    expect(paidDetailRes.masked).toBe(false);
+    expect(paidDetailRes.title).toBe('Staff Engineer');
   });
 });

@@ -120,6 +120,8 @@ export interface EntitlementSet {
   maxTrackedOpportunities: number;
   dualLaneSearch: boolean;
   documentGeneration: boolean;
+  /** Free-plan tenants see exceptional matches masked with an upgrade prompt; paid plans see them unmasked. */
+  seeTopMatchesUnblurred: boolean;
 }
 
 /** Result of checking a tenant's usage against their EntitlementSet for one metric. */
