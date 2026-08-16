@@ -171,7 +171,7 @@ describe('GET /api/corridor', () => {
     expect(data.routes[0].sourceUrl).toBe('https://example.gov/test-route-0');
   });
 
-  it('converts null sourcePublishedAt to empty string for honest response', async () => {
+  it('preserves a null sourcePublishedAt as null, never coerced to a placeholder', async () => {
     const corridor = await db.corridor.create({
       data: {
         originCountry: 'XX',
@@ -199,6 +199,9 @@ describe('GET /api/corridor', () => {
     const response = await GET(request);
 
     const data = await response.json();
-    expect(data.routes[0].sourcePublishedAt).toBe(''); // Empty string is honest about missing date
+    // null means "no publish date was visible on the source page" — a real
+    // state. Coercing it to '' would fabricate a false sense of a checked-
+    // and-empty field rather than an honestly-unknown one.
+    expect(data.routes[0].sourcePublishedAt).toBeNull();
   });
 });

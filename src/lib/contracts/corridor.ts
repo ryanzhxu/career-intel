@@ -15,7 +15,12 @@ const corridorRouteSchema = z.object({
   summary: z.string(),
   requirementsText: z.string(),
   sourceUrl: z.string(),
-  sourcePublishedAt: z.string(),
+  // Nullable: CorridorRoute.sourcePublishedAt is a nullable DB column (see
+  // DECISIONS.md / T-15) representing "no publish date was visible on the
+  // source page" — a real, honest state, not an error. A route handler must
+  // never coerce this to '' or any other placeholder to satisfy a stricter
+  // type; that would silently fabricate certainty this app doesn't have.
+  sourcePublishedAt: z.string().nullable(),
   effectiveFrom: z.string(),
   effectiveTo: z.string().nullable(),
 });

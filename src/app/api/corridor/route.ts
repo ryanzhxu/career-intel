@@ -18,12 +18,11 @@ export async function GET(request: Request) {
   // Fetch corridor data
   const result = await getCorridor(db, originCountry, destinationCountry);
 
-  // Build the response according to CorridorResponseSchema
-  // Convert routes to ensure sourcePublishedAt is never null (use empty string for missing dates)
-  const routes = result.routes.map((route) => ({
-    ...route,
-    sourcePublishedAt: route.sourcePublishedAt || '',
-  }));
+  // sourcePublishedAt passes through as-is, including null. It is nullable
+  // by design (no visible publish date on the source page is a real state,
+  // not missing data to paper over) — never coerce it to '' or any other
+  // placeholder. See the comment on CorridorResponseSchema.
+  const routes = result.routes;
 
   const response: CorridorResponse = {
     originCountry,
