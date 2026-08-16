@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { BillingCheckoutRequestSchema } from '@/lib/contracts/billing';
-import { requireTenant } from '@/lib/tenant';
+import { requireTenant, UnauthorizedError } from '@/lib/tenant';
 import { db } from '@/lib/db';
 import { createCheckoutSession } from '@/lib/stripe';
 
@@ -58,10 +58,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ checkoutUrl });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Checkout error:', message, error);
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    console.error('Checkout error:', error);
     return NextResponse.json(
-      { error: message },
+      { error: 'Something went wrong. Please try again.' },
       { status: 500 }
     );
   }

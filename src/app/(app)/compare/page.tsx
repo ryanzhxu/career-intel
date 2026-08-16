@@ -15,9 +15,19 @@ import { CompareForm } from './compare-form'
 
 export default async function ComparePage() {
   const { tenantId } = await requireTenant()
-  const entitlements = await getEntitlements(tenantId)
 
-  if (!entitlements.dualLaneSearch) {
+  // This page only reads dualLaneSearch, so on failure to load entitlements
+  // (e.g. the tenant's Plan row is missing) we only need an honest value for
+  // that one field — falling through to the existing upsell branch below,
+  // rather than crashing the page.
+  let dualLaneSearch: boolean;
+  try {
+    dualLaneSearch = (await getEntitlements(tenantId)).dualLaneSearch;
+  } catch {
+    dualLaneSearch = false;
+  }
+
+  if (!dualLaneSearch) {
     return (
       <div className="min-h-screen bg-background">
         <div className="max-w-3xl mx-auto px-4 py-8">

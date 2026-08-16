@@ -6,6 +6,7 @@ import { Header } from '@/components/shell/header';
 import { Sidebar } from '@/components/shell/sidebar';
 import { PlanBadge } from '@/components/shell/plan-badge';
 import { UsageMeter } from '@/components/shell/usage-meter';
+import { Toaster } from '@/components/ui/sonner';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -22,7 +23,7 @@ export default async function AppLayout({ children }: AppLayoutProps) {
 
     // Get user email from session
     const session = await getServerSession(authOptions);
-    userEmail = session?.user?.email || 'user@example.com';
+    userEmail = session?.user?.email ?? null;
   } catch (error) {
     // If user is not authenticated, redirect to signin
     if (error instanceof UnauthorizedError || !tenantId) {
@@ -61,6 +62,7 @@ export default async function AppLayout({ children }: AppLayoutProps) {
           {children}
         </main>
       </div>
+      <Toaster />
     </div>
   );
 }

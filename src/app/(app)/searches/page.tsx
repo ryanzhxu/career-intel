@@ -21,7 +21,7 @@ export default async function SearchesPage() {
               Create and manage saved job searches. Run searches manually or set them to refresh automatically.
             </p>
           </div>
-          <SavedSearchForm trigger={<Button>New Search</Button>} />
+          <SavedSearchForm trigger="New Search" />
         </header>
 
         {savedSearches.length === 0 ? (
@@ -30,7 +30,7 @@ export default async function SearchesPage() {
             <p className="text-muted-foreground mb-6">
               Create your first saved search to start tracking job opportunities.
             </p>
-            <SavedSearchForm trigger={<Button>Create Your First Search</Button>} />
+            <SavedSearchForm trigger="Create Your First Search" />
           </Card>
         ) : (
           <div className="space-y-4">

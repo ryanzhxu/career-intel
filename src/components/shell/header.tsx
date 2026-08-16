@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 
 interface HeaderProps {
-  userEmail: string;
+  userEmail: string | null;
   planContent: ReactNode;
   usageContent: ReactNode;
 }
@@ -46,13 +46,11 @@ export function Header({ userEmail, planContent, usageContent }: HeaderProps) {
       {/* User menu */}
       <div className="flex-1 text-right">
         <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
-          <DropdownMenuTrigger>
-            <Button variant="ghost" size="sm" className="h-8">
-              {userEmail}
-            </Button>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-8" />}>
+            {userEmail || 'Account'}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{userEmail}</DropdownMenuLabel>
+            <DropdownMenuLabel>{userEmail || 'Account'}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => handleNavigate('/settings')}>
               Settings

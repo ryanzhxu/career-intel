@@ -9,7 +9,7 @@ export default async function BillingSuccessPage() {
         <Card className="p-6 bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-900">
           <h1 className="text-2xl font-bold mb-4">Subscription Updated</h1>
           <p className="text-muted-foreground mb-6">
-            Your subscription has been successfully updated. You now have access to all the features of your new plan.
+            Checkout complete. Your plan will update as soon as Stripe confirms the payment — this usually takes a few seconds.
           </p>
           <Link href="/settings">
             <Button>Back to Settings</Button>

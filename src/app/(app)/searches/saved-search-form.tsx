@@ -27,10 +27,11 @@ import type { SavedSearchResponse } from '@/lib/contracts/search';
 
 interface SavedSearchFormProps {
   trigger?: ReactNode;
+  render?: React.ReactElement;
   search?: SavedSearchResponse;
 }
 
-export function SavedSearchForm({ trigger, search }: SavedSearchFormProps) {
+export function SavedSearchForm({ trigger, render, search }: SavedSearchFormProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -111,8 +112,8 @@ export function SavedSearchForm({ trigger, search }: SavedSearchFormProps) {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger>
-        {trigger || <Button>New Search</Button>}
+      <SheetTrigger render={render || <Button />}>
+        {trigger || 'New Search'}
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-md overflow-y-auto">
         <SheetHeader>

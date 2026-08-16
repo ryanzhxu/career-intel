@@ -11,7 +11,8 @@ interface EditSearchButtonProps {
 export function EditSearchButton({ search }: EditSearchButtonProps) {
   return (
     <SavedSearchForm
-      trigger={<Button variant="outline" size="sm">Edit</Button>}
+      trigger="Edit"
+      render={<Button variant="outline" size="sm" />}
       search={search}
     />
   );

@@ -40,7 +40,12 @@ export const authOptions: NextAuthOptions = {
   },
   callbacks: {
     async signIn({ user }) {
-      // User is signing in. If they don't have a tenant, create one.
+      // For brand-new users (Google or email), the adapter has not created
+      // the real User row yet when this callback fires — user.id may be a
+      // pseudo-id (e.g. the email address itself), not a real database id.
+      // Tenant creation for new users happens in the `events.createUser`
+      // hook below instead, which fires after the adapter creates the real
+      // row. Here, only log sign-in for users that already exist.
       if (!user.id) {
         return false;
       }
@@ -50,29 +55,7 @@ export const authOptions: NextAuthOptions = {
         select: { tenantId: true },
       });
 
-      if (!existingUser?.tenantId) {
-        // This is a new user or a user without a tenant
-        // Create a tenant and link the user to it
-        const tenant = await db.tenant.create({
-          data: {
-            name: user.email || 'Personal',
-          },
-        });
-
-        await db.user.update({
-          where: { id: user.id },
-          data: { tenantId: tenant.id },
-        });
-
-        // Log sign-in event for new user
-        await logAudit({
-          tenantId: tenant.id,
-          userId: user.id,
-          action: 'user_sign_in',
-          metadata: { isNewUser: true },
-        });
-      } else {
-        // Log sign-in event for existing user
+      if (existingUser?.tenantId) {
         await logAudit({
           tenantId: existingUser.tenantId,
           userId: user.id,
@@ -101,8 +84,31 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
   },
+  events: {
+    async createUser({ user }) {
+      const tenant = await db.tenant.create({
+        data: { name: user.email || 'Personal' },
+      });
+
+      await db.user.update({
+        where: { id: user.id },
+        data: { tenantId: tenant.id },
+      });
+
+      await logAudit({
+        tenantId: tenant.id,
+        userId: user.id,
+        action: 'user_sign_in',
+        metadata: { isNewUser: true },
+      });
+    },
+  },
   pages: {
     signIn: '/signin',
     signOut: '/signout',
+    // Without this, NextAuth sends OAuth/email sign-in failures to its own
+    // unstyled default error page instead of back to our /signin page, so
+    // the error-message handling there never runs.
+    error: '/signin',
   },
 };

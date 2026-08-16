@@ -12,6 +12,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  { label: 'Dashboard', href: '/dashboard', icon: '📊' },
   { label: 'Searches', href: '/searches', icon: '🔍' },
   { label: 'Opportunities', href: '/opportunities', icon: '⭐' },
   { label: 'Compare', href: '/compare', icon: '⚖️' },
