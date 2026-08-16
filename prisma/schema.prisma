@@ -706,6 +706,13 @@ model Subscription {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 }
 
+// Records Stripe webhook event IDs already processed, so handleWebhookEvent
+// can detect and skip Stripe's redelivery of the same event.id.
+model ProcessedStripeEvent {
+  id          String   @id
+  processedAt DateTime @default(now())
+}
+
 model UsageCounter {
   id          String   @id @default(cuid())
   tenantId    String

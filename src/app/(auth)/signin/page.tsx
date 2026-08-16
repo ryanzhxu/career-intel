@@ -193,10 +193,15 @@ function SignInForm() {
 
 export default function SignInPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-muted/40 to-background px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-muted/40 to-background px-4">
       <Suspense fallback={null}>
         <SignInForm />
       </Suspense>
+      <p className="mt-6 text-xs text-muted-foreground">
+        By signing in, you agree to our{' '}
+        <a href="/terms" className="underline">Terms of Service</a> and{' '}
+        <a href="/privacy-policy" className="underline">Privacy Policy</a>.
+      </p>
     </div>
   );
 }

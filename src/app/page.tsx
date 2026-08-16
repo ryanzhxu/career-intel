@@ -90,6 +90,10 @@ export default function LandingPage() {
         <p className="landing-footer-text">
           Career Intelligence Platform
         </p>
+        <p className="landing-footer-links">
+          <Link href="/privacy-policy">Privacy Policy</Link>
+          <Link href="/terms">Terms of Service</Link>
+        </p>
       </footer>
     </div>
   );

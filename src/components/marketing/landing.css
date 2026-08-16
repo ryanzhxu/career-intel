@@ -338,6 +338,19 @@ body {
   margin: 0;
 }
 
+.landing-footer-links {
+  display: flex;
+  justify-content: center;
+  gap: var(--landing-space-lg);
+  margin-top: var(--landing-space-sm);
+}
+
+.landing-footer-links a {
+  font-size: var(--landing-text-sm);
+  color: var(--landing-text-muted);
+  text-decoration: underline;
+}
+
 /* Responsive adjustments */
 @media (max-width: 640px) {
   .landing-hero {

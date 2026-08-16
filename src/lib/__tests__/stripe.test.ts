@@ -66,6 +66,7 @@ describe('Stripe Integration', () => {
 
     // Clean up database
     await db.subscription.deleteMany({});
+    await db.processedStripeEvent.deleteMany({});
     await db.tenant.deleteMany({});
     await db.price.deleteMany({});
     await db.plan.deleteMany({});
@@ -182,6 +183,56 @@ describe('Stripe Integration', () => {
       expect(subscription?.status).toBe('active');
       expect(subscription?.stripeCustomerId).toBe(customerId);
       expect(subscription?.stripeSubscriptionId).toBe(subscriptionId);
+    });
+  });
+
+  describe('customer.subscription.updated', () => {
+    it('syncs status, currentPeriodEnd, and pausedUntil from the Stripe subscription', async () => {
+      const subscriptionId = 'sub_test_updated';
+      const eventId = 'evt_updated_123';
+
+      await db.subscription.create({
+        data: {
+          tenantId,
+          planKey: 'focus',
+          term: 'month',
+          status: 'active',
+          currentPeriodEnd: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+          stripeCustomerId: 'cus_test_123',
+          stripeSubscriptionId: subscriptionId,
+        },
+      });
+
+      const newPeriodEnd = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
+      const pauseAt = Math.floor(Date.now() / 1000) + 5 * 24 * 60 * 60;
+
+      const updatedSubscription: any = {
+        id: subscriptionId,
+        status: 'active',
+        current_period_end: newPeriodEnd,
+        pause_at: pauseAt,
+      };
+
+      const event: any = {
+        id: eventId,
+        type: 'customer.subscription.updated',
+        data: {
+          object: updatedSubscription,
+        },
+      };
+
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
+
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
+
+      const subscription = await db.subscription.findFirst({
+        where: { stripeSubscriptionId: subscriptionId },
+      });
+
+      expect(subscription).toBeDefined();
+      expect(subscription?.status).toBe('paused');
+      expect(subscription?.currentPeriodEnd?.getTime()).toBe(newPeriodEnd * 1000);
+      expect(subscription?.pausedUntil?.getTime()).toBe(pauseAt * 1000);
     });
   });
 
@@ -339,6 +390,75 @@ describe('Stripe Integration', () => {
         where: { tenantId },
       });
       expect(countAfterSecond).toBe(countAfterFirst);
+    });
+
+    it('records the event.id in ProcessedStripeEvent and does not reapply a status change on redelivery', async () => {
+      // Uses customer.subscription.updated, which has no handler-level
+      // duplicate guard of its own — this isolates the real fix (the
+      // event-id guard in handleWebhookEvent) from the pre-existing narrow
+      // guard inside handleCheckoutSessionCompleted.
+      const subscriptionId = 'sub_test_redelivered';
+      const eventId = 'evt_redelivered_123';
+
+      await db.subscription.create({
+        data: {
+          tenantId,
+          planKey: 'focus',
+          term: 'month',
+          status: 'active',
+          currentPeriodEnd: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+          stripeCustomerId: 'cus_test_123',
+          stripeSubscriptionId: subscriptionId,
+        },
+      });
+
+      const updatedSubscription: any = {
+        id: subscriptionId,
+        status: 'past_due',
+        current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+      };
+
+      const event: any = {
+        id: eventId,
+        type: 'customer.subscription.updated',
+        data: {
+          object: updatedSubscription,
+        },
+      };
+
+      mockStripeInstance.webhooks.constructEvent.mockReturnValue(event);
+
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
+
+      const processedCountAfterFirst = await db.processedStripeEvent.count({
+        where: { id: eventId },
+      });
+      expect(processedCountAfterFirst).toBe(1);
+
+      const afterFirst = await db.subscription.findFirst({
+        where: { stripeSubscriptionId: subscriptionId },
+      });
+      expect(afterFirst?.status).toBe('past_due');
+
+      // Manually revert the status, simulating a later legitimate change,
+      // then redeliver the SAME event. If the guard didn't work, this
+      // redelivery would flip status back to 'past_due'.
+      await db.subscription.update({
+        where: { id: afterFirst!.id },
+        data: { status: 'active' },
+      });
+
+      await handleWebhookEvent(JSON.stringify(event), 'test_signature');
+
+      const processedCountAfterSecond = await db.processedStripeEvent.count({
+        where: { id: eventId },
+      });
+      expect(processedCountAfterSecond).toBe(1);
+
+      const afterSecond = await db.subscription.findFirst({
+        where: { stripeSubscriptionId: subscriptionId },
+      });
+      expect(afterSecond?.status).toBe('active');
     });
   });
 

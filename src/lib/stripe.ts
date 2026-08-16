@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 
 // Stripe client singleton
@@ -9,19 +10,39 @@ const globalForStripe = globalThis as unknown as {
 function createStripeClient(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) {
-    // During build or when key is not set, create a dummy that won't be used
-    // This allows the module to load without throwing, but functions will fail
-    // if actually called without a real key.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('STRIPE_SECRET_KEY is required in production');
+    }
+    // During local build/dev when the key is not set, create a dummy that
+    // won't be used. This allows the module to load without throwing, but
+    // functions will fail if actually called without a real key.
     return new Stripe('sk_test_dummy_unset');
   }
   return new Stripe(key);
 }
 
-export const stripe = globalForStripe.stripe ?? createStripeClient();
+// Construction is lazy (deferred to first real use, not module import) so
+// that `next build`'s route module evaluation — which always runs with
+// NODE_ENV=production, even for a local/CI build with no secrets configured
+// — never trips the production guard above. The guard still fires the first
+// time a payment operation actually runs in production without a key, which
+// is the failure this fix targets: no payment operation may silently
+// proceed against a dummy key.
+let stripeClient: Stripe | undefined;
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForStripe.stripe = stripe;
+function getStripeClient(): Stripe {
+  if (!stripeClient) {
+    stripeClient = globalForStripe.stripe ?? createStripeClient();
+    if (process.env.NODE_ENV !== 'production') {
+      globalForStripe.stripe = stripeClient;
+    }
+  }
+  return stripeClient;
 }
+
+export const stripe: Stripe = new Proxy({} as Stripe, {
+  get: (_target, prop, receiver) => Reflect.get(getStripeClient(), prop, receiver),
+});
 
 /**
  * Create a Stripe Checkout session for a given price.
@@ -148,11 +169,21 @@ export async function handleWebhookEvent(
     throw err;
   }
 
-  // Check if we've already processed this event
-  // For idempotency, store processed event IDs in a field or note them.
-  // Since there's no dedicated table for processed events, we'll use a heuristic:
-  // Check if the resulting Subscription state already matches what the event would create.
-  // For immediate safety, we'll track via a comment that real retry scheduling is T-30.
+  // Idempotency guard: Stripe can redeliver the same event.id (e.g. on a
+  // timeout or non-2xx response). Record the event ID before dispatching; if
+  // it's already recorded, this is a redelivery and we skip the handler.
+  try {
+    await db.processedStripeEvent.create({ data: { id: event.id } });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === 'P2002'
+    ) {
+      // Already processed this event.id — skip, this is not an error.
+      return;
+    }
+    throw err;
+  }
 
   switch (event.type) {
     case 'checkout.session.completed':
