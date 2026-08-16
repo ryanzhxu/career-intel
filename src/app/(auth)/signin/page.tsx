@@ -40,7 +40,7 @@ export default function SignInPage() {
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     try {
-      await signIn('google', { redirect: true, callbackUrl: '/app' });
+      await signIn('google', { redirect: true, callbackUrl: '/dashboard' });
     } catch (err) {
       setError('Failed to sign in with Google');
       setIsLoading(false);

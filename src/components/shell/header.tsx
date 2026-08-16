@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   DropdownMenu,
@@ -31,7 +32,9 @@ export function Header({ userEmail, planContent, usageContent }: HeaderProps) {
     <header className="sticky top-0 z-40 flex h-header-height items-center border-b border-border bg-background px-4">
       {/* Product name/logo */}
       <div className="flex-1">
-        <span className="font-semibold text-foreground">Career Intelligence</span>
+        <Link href="/dashboard" className="font-semibold text-foreground hover:opacity-80 transition-opacity">
+          Career Intelligence
+        </Link>
       </div>
 
       {/* Plan badge and usage meter in the middle */}
